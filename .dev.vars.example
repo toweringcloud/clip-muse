@@ -1,0 +1,16 @@
+# ─────────────────────────────────────────────────────────────────────────
+# ClipMuse local secrets — copy this file to `.dev.vars` (or `.env`)
+# NEVER commit real API keys to git!
+# ─────────────────────────────────────────────────────────────────────────
+
+# Optional: ElevenLabs API Key for live SFX MP3 generation (`generate_sfx` tool)
+# Create at: https://elevenlabs.io/app/settings/api-keys
+# Without this key, ClipMuse still generates tailored SFX prompt presets & tips.
+ELEVENLABS_API_KEY=
+
+# Optional: Override default Cloudflare Workers AI model
+# Default: cloudflare/@cf/zai-org/glm-4.7-flash (keyless via Workers AI binding)
+# Examples:
+#   cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast
+#   anthropic/claude-haiku-4-5  (requires ANTHROPIC_API_KEY)
+CLIPMUSE_MODEL=

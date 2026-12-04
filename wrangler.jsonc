@@ -1,0 +1,34 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "clip-muse",
+	"compatibility_date": "2026-06-01",
+	"compatibility_flags": ["nodejs_compat"],
+	// Serve the Vite-built React SPA alongside the Flue Worker routes.
+	// `run_worker_first` ensures `/agents/*` and `/api/*` hit Hono in `src/app.ts`
+	// instead of falling back to `index.html`.
+	"assets": {
+		"not_found_handling": "single-page-application",
+		"run_worker_first": ["/agents/*", "/api/*"]
+	},
+	"observability": {
+		"enabled": true,
+		"traces": { "enabled": true }
+	},
+	// Keyless Cloudflare Workers AI binding (`cloudflare/@cf/...` models).
+	"ai": {
+		"binding": "AI"
+	},
+	// Plain-text default model variable (inspired by cloudflare-wethink-challenge).
+	"vars": {
+		"CHAT_MODEL": "cloudflare/@cf/zai-org/glm-4.7-flash"
+	},
+	// Durable Object SQLite migrations for scanned `'use agent'` functions:
+	//   Hello    -> FlueHelloAgent
+	//   ClipMuse -> FlueClipMuseAgent
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["FlueHelloAgent", "FlueClipMuseAgent"]
+		}
+	]
+}
