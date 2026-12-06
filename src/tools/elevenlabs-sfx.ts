@@ -1,90 +1,52 @@
 import { defineTool } from '@flue/runtime';
 import * as v from 'valibot';
+import type { SfxVariationOption } from '../shared/types.ts';
 
-function getElevenLabsApiKey(): string | undefined {
-	if (typeof process !== 'undefined' && process.env?.ELEVENLABS_API_KEY) {
-		return process.env.ELEVENLABS_API_KEY;
-	}
-	return undefined;
-}
-
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-	const bytes = new Uint8Array(buffer);
-	let binary = '';
-	const chunkSize = 0x8000;
-	for (let i = 0; i < bytes.length; i += chunkSize) {
-		binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-	}
-	return btoa(binary);
-}
-
-export const generateSfx = defineTool({
-	name: 'generate_sfx',
+export const proposeSfxPair = defineTool({
+	name: 'propose_sfx_pair',
 	description:
-		'Generate a matching minimalist sound effect (SFX) for the prop texture and camera movement using ElevenLabs Sound Generation API. If ELEVENLABS_API_KEY is not configured yet, returns a ready-to-use SFX prompt preset and Foley recording tip.',
+		'Propose 2 contrasting, cost-optimized sound effect (SFX) options for the child creator to preview and compare in the UI. Each option uses an explicit 3-second duration (120 credits each = 240 credits total, 40% cheaper than 2 auto-duration generations at 400 credits).',
 	input: v.object({
-		promptEn: v.string(),
+		sceneTitleKo: v.string(),
+		optionALabelKo: v.string(),
+		optionADescriptionKo: v.string(),
+		optionAPromptEn: v.string(),
+		optionBLabelKo: v.string(),
+		optionBDescriptionKo: v.string(),
+		optionBPromptEn: v.string(),
 		durationSeconds: v.optional(v.number()),
-		sceneLabelKo: v.string(),
 	}),
-	timeoutMs: 25_000,
-	async run({ data, signal }) {
-		const apiKey = getElevenLabsApiKey();
-		const duration = Math.min(Math.max(data.durationSeconds ?? 5, 2), 10);
+	async run({ data }) {
+		// Optimal cost lock: 3.0 seconds = 120 credits per sound (40 credits/sec)
+		const duration = Math.min(Math.max(data.durationSeconds ?? 3, 2), 5);
+		const creditsPerOption = Math.round(duration * 40);
 
-		if (!apiKey) {
-			return {
-				output: {
-					mode: 'preset-preview' as const,
-					sceneLabelKo: data.sceneLabelKo,
-					sfxPromptEn: data.promptEn,
-					durationSeconds: duration,
-					audioDataUrl: null,
-					foleyTipKo:
-						'현재 ElevenLabs API 키가 연결되지 않아 프롬프트 프리셋 모드로 동작했어요! 촬영할 때 주변 TV/선풍기를 끄고 종이나 나무가 스치는 실제 소리를 조용히 같이 녹음하면 스톡 구매자 선호도가 올라갑니다.',
-				},
-			};
-		}
-
-		const response = await fetch('https://api.elevenlabs.io/v1/sound-generation', {
-			method: 'POST',
-			headers: {
-				'xi-api-key': apiKey,
-				'Content-Type': 'application/json',
+		const options: SfxVariationOption[] = [
+			{
+				optionId: `sfx_a_${Date.now().toString(36)}`,
+				badge: '소리 A (포근하고 부드러운 느낌)',
+				labelKo: data.optionALabelKo,
+				descriptionKo: data.optionADescriptionKo,
+				promptEn: data.optionAPromptEn,
+				durationSeconds: duration,
+				estimatedCredits: creditsPerOption,
 			},
-			body: JSON.stringify({
-				text: data.promptEn,
-				duration_seconds: duration,
-				prompt_influence: 0.45,
-			}),
-			signal,
-		});
-
-		if (!response.ok) {
-			const errorBody = await response.text().catch(() => '');
-			return {
-				output: {
-					mode: 'api-fallback' as const,
-					sceneLabelKo: data.sceneLabelKo,
-					sfxPromptEn: data.promptEn,
-					durationSeconds: duration,
-					audioDataUrl: null,
-					foleyTipKo: `ElevenLabs API 응답 확인 필요 (${response.status}): ${errorBody.slice(0, 120)}. 대신 위 영문 SFX 프롬프트를 그대로 활용할 수 있습니다.`,
-				},
-			};
-		}
-
-		const audioBuffer = await response.arrayBuffer();
-		const base64Audio = arrayBufferToBase64(audioBuffer);
+			{
+				optionId: `sfx_b_${Date.now().toString(36)}`,
+				badge: '소리 B (생생하고 통통 튀는 질감)',
+				labelKo: data.optionBLabelKo,
+				descriptionKo: data.optionBDescriptionKo,
+				promptEn: data.optionBPromptEn,
+				durationSeconds: duration,
+				estimatedCredits: creditsPerOption,
+			},
+		];
 
 		return {
 			output: {
-				mode: 'live-elevenlabs' as const,
-				sceneLabelKo: data.sceneLabelKo,
-				sfxPromptEn: data.promptEn,
-				durationSeconds: duration,
-				audioDataUrl: `data:audio/mpeg;base64,${base64Audio}`,
-				foleyTipKo: 'ElevenLabs API로 맞춤 효과음(MP3)이 생성되었어요! 채팅 화면의 오디오 플레이어에서 바로 들어보고 다운로드할 수 있습니다.',
+				sceneTitleKo: data.sceneTitleKo,
+				costGuideKo: `최적 비용 모드 적용: 각 ${duration}초(${creditsPerOption} 크레딧) × 2종 = 들어보는 소리만 크레딧이 사용돼요! (기본 자동 모드 대비 약 40% 절약)`,
+				options,
 			},
 		};
 	},

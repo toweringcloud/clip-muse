@@ -1,0 +1,171 @@
+import { Check, Heart, Loader2, Play, Volume2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import type { SfxVariationOption } from '../shared/types.ts';
+
+export interface SfxPairToolOutput {
+	sceneTitleKo?: string;
+	costGuideKo?: string;
+	options?: SfxVariationOption[];
+}
+
+function SingleSfxOptionBox({
+	option,
+	onSoundSaved,
+}: {
+	option: SfxVariationOption;
+	onSoundSaved: () => void;
+}) {
+	const [loadingStream, setLoadingStream] = useState(false);
+	const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+	const [audioUrl, setAudioUrl] = useState<string | null>(null);
+	const [saving, setSaving] = useState(false);
+	const [saved, setSaved] = useState(false);
+	const audioRef = useRef<HTMLAudioElement | null>(null);
+
+	async function handleStreamPreview() {
+		if (audioUrl && audioRef.current) {
+			audioRef.current.currentTime = 0;
+			await audioRef.current.play();
+			return;
+		}
+
+		setLoadingStream(true);
+		try {
+			const res = await fetch('/api/sfx/stream', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					promptEn: option.promptEn,
+					durationSeconds: option.durationSeconds,
+				}),
+			});
+			if (!res.ok) {
+				const err = (await res.json().catch(() => ({}))) as { error?: string };
+				throw new Error(err.error || '효과음을 만들지 못했어요.');
+			}
+
+			const blob = await res.blob();
+			const url = URL.createObjectURL(blob);
+			setAudioBlob(blob);
+			setAudioUrl(url);
+			setTimeout(() => {
+				audioRef.current?.play().catch(() => {});
+			}, 60);
+		} catch (e) {
+			alert(e instanceof Error ? e.message : '효과음을 불러오지 못했어요.');
+		} finally {
+			setLoadingStream(false);
+		}
+	}
+
+	async function handleSaveToSoundBox() {
+		if (!audioBlob || saving || saved) return;
+		setSaving(true);
+		try {
+			const fd = new FormData();
+			fd.append('audio', new File([audioBlob], 'sfx.mp3', { type: 'audio/mpeg' }));
+			fd.append('label', option.labelKo);
+			fd.append('promptEn', option.promptEn);
+			fd.append('durationSeconds', String(option.durationSeconds));
+
+			const res = await fetch('/api/sounds', {
+				method: 'POST',
+				body: fd,
+			});
+			if (res.ok) {
+				setSaved(true);
+				onSoundSaved();
+			}
+		} finally {
+			setSaving(false);
+		}
+	}
+
+	return (
+		<div className="flex flex-col justify-between rounded-2xl border border-violet-500/30 bg-slate-950/90 p-3.5">
+			<div>
+				<span className="inline-block rounded-full bg-violet-500/20 px-2.5 py-0.5 text-[11px] font-bold text-violet-300">
+					{option.badge}
+				</span>
+				<h5 className="mt-1.5 text-sm font-bold text-white">{option.labelKo}</h5>
+				<p className="mt-1 text-xs leading-relaxed text-slate-300">{option.descriptionKo}</p>
+			</div>
+
+			<div className="mt-3 space-y-2">
+				<div className="flex flex-wrap items-center gap-2">
+					<button
+						type="button"
+						onClick={handleStreamPreview}
+						disabled={loadingStream}
+						className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-violet-500 disabled:opacity-60"
+					>
+						{loadingStream ? (
+							<Loader2 className="h-3.5 w-3.5 animate-spin" />
+						) : (
+							<Play className="h-3.5 w-3.5 fill-current" />
+						)}
+						{loadingStream
+							? '소리 만드는 중…'
+							: audioUrl
+								? '다시 들어보기'
+								: '소리 만들어 들어보기'}
+					</button>
+
+					{audioBlob && (
+						<button
+							type="button"
+							onClick={handleSaveToSoundBox}
+							disabled={saving || saved}
+							className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+								saved
+									? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40'
+									: 'bg-pink-500 text-white hover:bg-pink-400'
+							}`}
+						>
+							{saved ? (
+								<Check className="h-3.5 w-3.5" />
+							) : (
+								<Heart className="h-3.5 w-3.5 fill-current" />
+							)}
+							{saved ? '소리 상자에 저장됨!' : saving ? '저장 중…' : '이 소리 찜하기!'}
+						</button>
+					)}
+				</div>
+
+				{audioUrl && <audio ref={audioRef} controls src={audioUrl} className="h-9 w-full" />}
+			</div>
+		</div>
+	);
+}
+
+export function SfxPairCard({
+	output,
+	onSoundSaved,
+}: {
+	output: SfxPairToolOutput;
+	onSoundSaved: () => void;
+}) {
+	return (
+		<div className="my-3 rounded-2xl border border-violet-500/40 bg-violet-950/25 p-4">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<div className="flex items-center gap-2 text-sm font-bold text-violet-200">
+					<Volume2 className="h-4 w-4 text-violet-400" />
+					<span>🎵 어떤 소리가 더 어울릴까요? 2가지 중 골라 보세요!</span>
+				</div>
+				{output.sceneTitleKo && (
+					<span className="text-xs text-violet-300/80">{output.sceneTitleKo}</span>
+				)}
+			</div>
+
+			<div className="mt-3 grid gap-3 sm:grid-cols-2">
+				{(output.options ?? []).map((opt) => (
+					<SingleSfxOptionBox key={opt.optionId} option={opt} onSoundSaved={onSoundSaved} />
+				))}
+			</div>
+
+			{output.costGuideKo && (
+				<p className="mt-2.5 text-[11px] text-violet-300/75">💡 {output.costGuideKo}</p>
+			)}
+		</div>
+	);
+}

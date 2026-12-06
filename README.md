@@ -1,6 +1,6 @@
 # 🎬 ClipMuse (클립뮤즈)
 
-> **미니멀 소품 만들기를 좋아하는 아이의 '소품 × 카메라 무빙' 스톡 영상 감독 & 한/영 메타데이터 서포트 에이전트**
+> **미니멀 소품 만들기를 좋아하는 아이의 '소품 × 카메라 무빙' 스톡 영상 감독 & 한/영 태그 서포트 에이전트**
 >
 > 📄 **기획 질문지 (Gist)**: https://gist.github.com/toweringcloud/a277f7678d39cf4a726dba3fd45ded96
 
@@ -9,70 +9,69 @@
 ## 1. 누구를 위한 에이전트이고, 어떤 업무를 대신하나요?
 
 ### 👤 클라이언트
-- **손으로 미니멀한 오브제 소품(종이 공예, 클레이, 원목 블록, 비즈 등) 만들기를 좋아하는 아이** (실제 클라이언트)
-  - **역할 분담**: 소품 제작과 스마트폰 카메라 무빙 촬영은 **아이**가 주도하고, 스톡 사이트 계정 관리 및 최종 업로드는 **아빠(보호자)**가 서포트합니다.
+- **손으로 미니멀한 오브제 소품(색종이, 클레이, 원목 블록, 구슬 등) 만들기를 좋아하는 10살 아이** (실제 클라이언트)
+  - **역할 분담**: 소품 제작·음성 대화·카메라 무빙 촬영·효과음 선택은 **아이**가 주도하고, 국내외 스톡 플랫폼 계정 관리 및 최종 업로드는 **아빠(보호자)**가 함께합니다.
 
 ### 🎯 대신 처리하는 반복 업무
-1. **빈틈 컨셉 발굴 (`소품 × 카메라 무빙`)**: 오늘 만든 소품이나 책상 위 재료를 입력하면, 상업 스톡 시장(자막 여백·루프 배경 등)에서 수요가 높은 **3가지 '소품 × 카메라 무빙' 아이디어**를 제안하고 저작권·상표권 위험(캐릭터 피규어·로고 등)을 사전에 점검합니다.
-2. **아이 눈높이 카메라 무빙 콘티 작성**: 어려운 촬영 전문 용어(`Rack Focus`, `Trucking`) 대신 *"스마트폰을 책상 바닥에 딱 붙이고 8초 동안 옆으로 스윽 밀어봐!"*처럼 아이가 바로 따라 찍을 수 있는 미션형 콘티와 여백(Copy Space) 가이드를 만듭니다.
-3. **맞춤 효과음(SFX) 생성**: 소품 재질감(종이, 나무, 클레이)과 카메라 움직임 호흡에 어울리는 ElevenLabs 효과음(SFX) 또는 폴리(Foley) 녹음 가이드를 생성합니다.
-4. **아빠의 숙제 해결 — 한/영 스톡 업로드 메타데이터 패키징**: 국내(클립아트코리아, 크라우드픽) 및 글로벌(Adobe Stock, Shutterstock) 플랫폼에 바로 복사해 붙여넣을 수 있는 **한글 제목·태그(30개) + 영문 SEO Title·Commercial 태그(40-45개)** 패키지를 생성하고 세션에 영구 저장합니다.
+1. **국내·해외 실시간 트렌드 기반 스톡 소재 발굴 + 검증 링크 첨부**:
+   - Gemini Google Search Grounding으로 **국내(네이버·카카오/브런치·크라우드픽 등)**와 **해외(Adobe Stock·Shutterstock 등)** 최신 트렌드를 균형 있게 탐색해 3가지 촬영 놀이를 추천하고, 직접 눌러서 검증할 수 있는 **실제 외부 웹페이지 출처 URL**을 함께 첨부합니다.
+2. **10살 눈높이 카메라 무빙 미션 & 음성 코칭 (ElevenLabs TTS)**:
+   - 어려운 전문 용어나 기술 용어 없이 쉬운 말투로 소품 배치·카메라 움직임·빈자리(여백) 가이드를 알려주고, **`🔊 촬영 가이드 목소리로 듣기`** 버튼으로 다정한 음성 설명을 바로 들려줍니다.
+3. **말로 하는 질문 입력 (2초 침묵 자동 전송) & 2가지 맞춤 효과음 비교 생성**:
+   - **`🎙️ 말로 하기`** 버튼을 누르고 말한 뒤 **2초 이상 목소리가 멈추면 자동으로 질문이 완료(ElevenLabs Scribe STT)** 됩니다.
+   - 비용 효율을 최적화한 3초 길이(건당 120 크레딧, 기본 자동 대비 40% 절약)의 **서로 다른 효과음 2가지(소리 A / 소리 B)**를 스트리밍으로 미리 들어보고 비교할 수 있습니다.
+4. **내 보물함 저장 (Cloudflare D1 & R2) + 아빠용 한/영 검색어 꾸러미**:
+   - 마음에 드는 아이디어는 **`⭐ 내 보물함에 담기`**(Cloudflare D1 `clip-muse`), 마음에 드는 소리는 **`💖 이 소리 찜하기!`**(Cloudflare R2 `clip-muse`)로 골라 저장하며, 국내·해외 스톡 업로드용 한글/영문 제목과 태그를 원클릭으로 복사할 수 있습니다.
 
 ---
 
 ## 2. 진행 상황 (지금 되는 것과 아직 안 되는 것)
 
 ### ✅ 지금 되는 것 (Implemented)
-- **Hello Flue + ClipMuse 듀얼 에이전트 런타임 (`@flue/runtime` + Cloudflare Durable Objects)**
-  - `src/agents/hello.ts`: Cloudflare Workers AI 바인딩(`cloudflare/@cf/zai-org/glm-4.7-flash`)으로 별도 외부 API 키 없이 즉시 동작하는 **Hello Flue** 스타터 에이전트
-  - `src/agents/clip-muse.ts`: 2단계 컨셉 확인 워크플로, 스킬(`src/skills/stock-director/SKILL.md`), 영속적 촬영 히스토리(`usePersistentState`)를 갖춘 **ClipMuse 감독 에이전트**
-- **커스텀 에이전트 도구 (`useTool` + Valibot 스키마 검증)**
-  - `explore_stock_niches`: 소품 재료 기반 상업 스톡 빈틈 무빙 패턴 3종 매칭 및 캐릭터/로고 심사 거절 위험 자동 필터링
-  - `generate_sfx`: `ELEVENLABS_API_KEY` 설정 시 ElevenLabs Sound Generation API로 실제 MP3 오디오 생성 및 인라인 재생/다운로드 지원 (키 미설정 시 즉시 사용 가능한 영문 SFX 프롬프트 프리셋 & 녹음 팁 반환)
-  - `save_stock_package`: 완성된 국내/글로벌 한·영 제목 및 태그 패키지를 Durable Object SQLite 상태에 저장하고 중복 컨셉 추천 방지
-- **실시간 웹 스튜디오 UI (`@flue/react` + React 19 + Tailwind CSS v4)**
-  - `ClipMuse 감독` ↔ `Hello Flue` 탭 전환, 원클릭 예시 프롬프트 칩, SFX 오디오 플레이어 카드, 한/영 스톡 태그 원클릭 복사 카드 제공
+- **Flue 듀얼 에이전트 (`ClipMuse` 감독 + `Hello Flue` 안내 친구)** 및 Cloudflare Durable Objects 세션 영속성
+- **실시간 국내·해외 트렌드 검색 (`explore_stock_niches`)**: Gemini Google Search Grounding 연동 + 국내/해외 실제 퍼블릭 검증 웹 URL 자동 첨부 + 캐릭터/로고 저작권 위험 안내
+- **ElevenLabs 풀 오디오 파이프라인**:
+  - `🎙️ 말로 하기`: Web Audio 볼륨 감지 기반 **2초 무음 시 자동 녹음 종료** → ElevenLabs `scribe_v1` 한국어 음성 인식
+  - `🔊 촬영 가이드 목소리로 듣기`: ElevenLabs `eleven_multilingual_v2` 실시간 음성 스트리밍
+  - `🎵 효과음 2종 비교`: ElevenLabs Sound Generation 실시간 오디오 스트리밍 (3초 × 40 = 120 크레딧 최적 비용 설계)
+- **Cloudflare 원격 인프라 연결 완료 (`clip-muse` D1 DB + `clip-muse` R2 Bucket)**:
+  - 기술 용어(`D1`, `R2`)를 숨긴 10살 아이 눈높이 UI(`내 보물함에 담기`, `이 소리 찜하기!`, `내가 모은 보물함`)
 
 ### 🚧 아직 안 되는 것 / 다음 단계 (To-Do)
-- **실시간 외부 스톡 트렌드 검색 연동**: 현재 `explore_stock_niches`는 큐레이션된 상업 스톡 빈틈 패턴 규칙을 기반으로 동작하며, Adobe Stock / Shutterstock 실시간 검색량·경쟁도 웹 데이터 연동은 추가 예정입니다.
-- **소품 사진(Vision) 업로드 분석**: 텍스트로 재료를 적는 대신 스마트폰으로 만든 소품 사진을 찍어 올리면 멀티모달 모델이 형태·색감을 자동 인식해 무빙을 짜주는 기능을 연결할 예정입니다.
-- **무빙 방향 시각 도식 & 음성 코칭(TTS)**: 아이가 촬영 현장에서 더 직관적으로 따라 할 수 있도록 화살표 무빙 가이드 카드와 ElevenLabs 한국어 보이스 코칭(TTS)을 보강할 계획입니다.
+- **만든 소품 사진(카메라 촬영 이미지) 업로드 분석**: 글이나 목소리 외에 직접 만든 소품 사진을 찍어 올리면 색감과 모양을 보고 바로 무빙 미션을 짜주는 멀티모달 이미지 첨부 UI 연결 예정
+- **카메라 움직임 화살표 그림 가이드**: 스마트폰을 움직이는 방향과 속도를 한눈에 보여주는 움직이는 화살표 일러스트 카드 추가 예정
 
 ---
 
 ## 3. 기술 스택 (Tech Stack)
 
 - **Agent Framework**: [Flue Framework](https://flueframework.com) (`@flue/runtime`, `@flue/vite`, `@flue/react`, `@flue/sdk`)
-- **Runtime & Infra**: Cloudflare Workers, Durable Objects (SQLite-backed Canonical Conversation Stream), Hono
-- **AI Model**: Cloudflare Workers AI (`cloudflare/@cf/zai-org/glm-4.7-flash` 기본 내장, `.dev.vars`에서 교체 가능)
-- **Audio / SFX**: ElevenLabs Sound Generation API (`/v1/sound-generation`)
-- **Frontend**: React 19, Vite 8, Tailwind CSS v4, Lucide Icons
+- **Cloudflare Infra**: Cloudflare Workers, Durable Objects, **D1 (`clip-muse`)**, **R2 (`clip-muse`)**, Workers AI
+- **LLM & Trend Grounding**: Google Gemini (`google/gemini-2.5-flash`) + Gemini Google Search Grounding
+- **Voice & Sound**: ElevenLabs API (Scribe STT `/v1/speech-to-text`, Sound Generation `/v1/sound-generation`, Multilingual TTS Stream `/v1/text-to-speech/:voice_id/stream`)
+- **Frontend**: React 19, Vite 8, Tailwind CSS v4, Web Audio API (2s Silence VAD)
 
 ---
 
 ## 4. 로컬 실행 및 배포 방법
 
-### 사전 준비
-- Node.js `>= 22.19.0`
-- Cloudflare 계정 (`npx wrangler login` — Workers AI 바인딩 실행용)
-
-### 설치 및 실행
 ```bash
-# 1. 패키지 설치
+# 1. 의존성 설치
 npm install
 
-# 2. (선택) ElevenLabs API 키 설정 — 없어도 프리셋 모드로 정상 동작합니다!
+# 2. 환경 변수 설정 (.dev.vars 생성 후 GEMINI_API_KEY, ELEVENLABS_API_KEY 입력)
 cp .dev.vars.example .dev.vars
 
-# 3. 로컬 개발 서버 실행 (http://localhost:5173)
-npm run dev
-```
+# 3. 로컬 D1 테이블 초기화 (최초 1회)
+npx wrangler d1 execute clip-muse --local --file=./schema.sql
 
-### 타입 체크 및 프로덕션 빌드 / 배포
-```bash
+# 4. 로컬 개발 서버 실행 (http://localhost:5173)
+npm run dev
+
+# 5. 타입 체크 및 빌드 / 배포
 npm run check:types
 npm run build
 npm run deploy
 ```
 
-> 🔒 **보안 안내**: `.env` 및 `.dev.vars` 파일은 `.gitignore`에 등록되어 있으며 저장소에 어떠한 API 키나 민감 정보도 포함하지 않습니다.
+> 🔒 **보안 안내**: `.env` 및 `.dev.vars` 파일은 `.gitignore`로 보호되며 어떠한 API 키도 저장소에 커밋되지 않습니다.

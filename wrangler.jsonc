@@ -4,8 +4,6 @@
 	"compatibility_date": "2026-06-01",
 	"compatibility_flags": ["nodejs_compat"],
 	// Serve the Vite-built React SPA alongside the Flue Worker routes.
-	// `run_worker_first` ensures `/agents/*` and `/api/*` hit Hono in `src/app.ts`
-	// instead of falling back to `index.html`.
 	"assets": {
 		"not_found_handling": "single-page-application",
 		"run_worker_first": ["/agents/*", "/api/*"]
@@ -14,13 +12,29 @@
 		"enabled": true,
 		"traces": { "enabled": true }
 	},
-	// Keyless Cloudflare Workers AI binding (`cloudflare/@cf/...` models).
+	// Keyless Cloudflare Workers AI binding (`cloudflare/@cf/...` fallback models).
 	"ai": {
 		"binding": "AI"
 	},
-	// Plain-text default model variable (inspired by cloudflare-wethink-challenge).
+	// R2 Bucket (`clip-muse`): stores user-selected favorite SFX MP3 files.
+	"r2_buckets": [
+		{
+			"binding": "SFX_BUCKET",
+			"bucket_name": "clip-muse",
+			"remote": true
+		}
+	],
+	// D1 Database (`clip-muse`): stores user-selected stock ideas & saved SFX metadata.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "clip-muse",
+			"database_id": "e552d9c7-55b2-4eda-8911-111926c00f44",
+			"remote": true
+		}
+	],
 	"vars": {
-		"CHAT_MODEL": "cloudflare/@cf/zai-org/glm-4.7-flash"
+		"CHAT_MODEL": "google/gemini-2.5-flash"
 	},
 	// Durable Object SQLite migrations for scanned `'use agent'` functions:
 	//   Hello    -> FlueHelloAgent
