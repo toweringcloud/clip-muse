@@ -54,6 +54,7 @@ export interface VoiceOptionItem {
 	voiceId: string;
 	name: string;
 	category: string;
+	gender: 'female' | 'male' | 'neutral';
 	isCustomOrKorean: boolean;
 	badgeKo: string;
 	previewUrl: string | null;

@@ -17,7 +17,8 @@ export function VoiceSelectorBar({
 	if (voices.length === 0) return null;
 
 	const currentVoice = voices.find((v) => v.voiceId === selectedVoiceId) ?? voices[0];
-	const koreanVoices = voices.filter((v) => v.isCustomOrKorean);
+	const koreanFemaleVoices = voices.filter((v) => v.isCustomOrKorean && v.gender === 'female');
+	const koreanMaleVoices = voices.filter((v) => v.isCustomOrKorean && v.gender !== 'female');
 	const globalVoices = voices.filter((v) => !v.isCustomOrKorean);
 
 	function handleToggleSample() {
@@ -61,11 +62,20 @@ export function VoiceSelectorBar({
 					}}
 					className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-100 focus:border-sky-400 focus:outline-none"
 				>
-					{koreanVoices.length > 0 && (
-						<optgroup label="🇰🇷 우리말이 자연스러운 추천 목소리">
-							{koreanVoices.map((v) => (
+					{koreanFemaleVoices.length > 0 && (
+						<optgroup label={`🇰🇷 한국어 여성 목소리 (${koreanFemaleVoices.length}명 — 언니·엄마·선생님)`}>
+							{koreanFemaleVoices.map((v) => (
 								<option key={v.voiceId} value={v.voiceId}>
-									{v.name} — {v.badgeKo}
+									👩 {v.name} — {v.badgeKo}
+								</option>
+							))}
+						</optgroup>
+					)}
+					{koreanMaleVoices.length > 0 && (
+						<optgroup label={`🇰🇷 한국어 남성 목소리 (${koreanMaleVoices.length}명 — 오빠·아빠·삼촌)`}>
+							{koreanMaleVoices.map((v) => (
+								<option key={v.voiceId} value={v.voiceId}>
+									👨 {v.name} — {v.badgeKo}
 								</option>
 							))}
 						</optgroup>
