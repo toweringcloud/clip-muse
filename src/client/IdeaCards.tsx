@@ -247,7 +247,7 @@ function SingleIdeaCard({
 					onClick={() => setShowParentPack((v) => !v)}
 					className="flex w-full items-center justify-between text-left text-xs font-semibold text-slate-400 hover:text-slate-200"
 				>
-					<span>👨‍👧 아빠·엄마용 업로드 제목 &amp; 검색어 꾸러미 보기</span>
+					<span>👨‍👩‍👧 엄마 아빠용 업로드 제목 &amp; 검색어 꾸러미 보기</span>
 					{showParentPack ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
 				</button>
 

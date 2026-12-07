@@ -220,96 +220,98 @@ export function App() {
 	const selectedVoiceName = voices.find((v) => v.voiceId === selectedVoiceId)?.name;
 
 	return (
-		<div className="mx-auto flex min-h-screen max-w-5xl flex-col px-4 py-6 sm:px-6">
-			{/* Top Header */}
-			<header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-800 bg-slate-900/80 px-5 py-4 shadow-lg backdrop-blur">
-				<div className="flex items-center gap-3">
-					<div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500/20 text-indigo-400 ring-1 ring-indigo-500/30">
-						<Clapperboard className="h-6 w-6" />
-					</div>
-					<div>
-						<h1 className="text-lg font-extrabold tracking-tight text-white">
-							🎬 클립뮤즈 (ClipMuse)
-						</h1>
-						<p className="text-xs text-slate-300">
-							내가 만든 귀여운 소품을 멋진 카메라 움직임과 효과음으로 완성하는 촬영 놀이터!
-						</p>
-					</div>
-				</div>
-
-				{/* Child-friendly Navigation */}
-				<div className="flex flex-wrap items-center gap-2">
-					<div className="inline-flex rounded-2xl border border-slate-800 bg-slate-950 p-1">
-						<button
-							type="button"
-							onClick={() => setTab('clip-muse')}
-							className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-								tab === 'clip-muse'
-									? 'bg-indigo-600 text-white shadow'
-									: 'text-slate-400 hover:text-slate-200'
-							}`}
-						>
-							<Sparkles className="h-3.5 w-3.5" />
-							클립뮤즈 감독님
-						</button>
-
-						<button
-							type="button"
-							onClick={() => {
-								setTab('treasure');
-								refreshTreasureBox();
-							}}
-							className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-								tab === 'treasure'
-									? 'bg-amber-500 text-slate-950 shadow'
-									: 'text-slate-400 hover:text-slate-200'
-							}`}
-						>
-							<Gift className="h-3.5 w-3.5" />내 보물함
-							{totalTreasures > 0 && (
-								<span className="rounded-full bg-slate-900/80 px-1.5 py-0.2 text-[10px] text-amber-300">
-									{totalTreasures}
-								</span>
-							)}
-						</button>
-
-						<button
-							type="button"
-							onClick={() => setTab('hello')}
-							className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-								tab === 'hello'
-									? 'bg-indigo-600 text-white shadow'
-									: 'text-slate-400 hover:text-slate-200'
-							}`}
-						>
-							👋 인사하기
-						</button>
+		<div className="mx-auto flex min-h-screen max-w-5xl flex-col px-4 pb-6 sm:px-6">
+			{/* Sticky Top Header + Voice Picker */}
+			<div className="sticky top-0 z-40 -mx-4 bg-slate-950/90 px-4 pt-4 pb-3 backdrop-blur-md sm:-mx-6 sm:px-6">
+				<header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-800 bg-slate-900/95 px-5 py-4 shadow-lg">
+					<div className="flex items-center gap-3">
+						<div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500/20 text-indigo-400 ring-1 ring-indigo-500/30">
+							<Clapperboard className="h-6 w-6" />
+						</div>
+						<div>
+							<h1 className="text-lg font-extrabold tracking-tight text-white">
+								🎬 클립뮤즈 (ClipMuse)
+							</h1>
+							<p className="text-xs text-slate-300">
+								내가 만든 귀여운 소품을 멋진 카메라 움직임과 효과음으로 완성하는 촬영 놀이터!
+							</p>
+						</div>
 					</div>
 
-					{tab !== 'treasure' && (
-						<button
-							type="button"
-							onClick={handleNewSession}
-							title="새로운 이야기 시작하기"
-							className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-300 transition hover:border-slate-700 hover:text-white"
-						>
-							<PlusCircle className="h-3.5 w-3.5" />새 대화
-						</button>
-					)}
-				</div>
-			</header>
+					{/* Child-friendly Navigation */}
+					<div className="flex flex-wrap items-center gap-2">
+						<div className="inline-flex rounded-2xl border border-slate-800 bg-slate-950 p-1">
+							<button
+								type="button"
+								onClick={() => setTab('clip-muse')}
+								className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+									tab === 'clip-muse'
+										? 'bg-indigo-600 text-white shadow'
+										: 'text-slate-400 hover:text-slate-200'
+								}`}
+							>
+								<Sparkles className="h-3.5 w-3.5" />
+								클립뮤즈 감독님
+							</button>
 
-			{/* Voice Picker Bar (Korean voices prioritized + free sample preview) */}
-			{tab === 'clip-muse' && (
-				<VoiceSelectorBar
-					voices={voices}
-					selectedVoiceId={selectedVoiceId}
-					onChangeVoiceId={handleChangeVoice}
-				/>
-			)}
+							<button
+								type="button"
+								onClick={() => {
+									setTab('treasure');
+									refreshTreasureBox();
+								}}
+								className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+									tab === 'treasure'
+										? 'bg-amber-500 text-slate-950 shadow'
+										: 'text-slate-400 hover:text-slate-200'
+								}`}
+							>
+								<Gift className="h-3.5 w-3.5" />내 보물함
+								{totalTreasures > 0 && (
+									<span className="rounded-full bg-slate-900/80 px-1.5 py-0.2 text-[10px] text-amber-300">
+										{totalTreasures}
+									</span>
+								)}
+							</button>
+
+							<button
+								type="button"
+								onClick={() => setTab('hello')}
+								className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+									tab === 'hello'
+										? 'bg-indigo-600 text-white shadow'
+										: 'text-slate-400 hover:text-slate-200'
+								}`}
+							>
+								👋 인사하기
+							</button>
+						</div>
+
+						{tab !== 'treasure' && (
+							<button
+								type="button"
+								onClick={handleNewSession}
+								title="새로운 이야기 시작하기"
+								className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-300 transition hover:border-slate-700 hover:text-white"
+							>
+								<PlusCircle className="h-3.5 w-3.5" />새 대화
+							</button>
+						)}
+					</div>
+				</header>
+
+				{/* Voice Picker Bar (Korean voices prioritized + free sample preview) */}
+				{tab === 'clip-muse' && (
+					<VoiceSelectorBar
+						voices={voices}
+						selectedVoiceId={selectedVoiceId}
+						onChangeVoiceId={handleChangeVoice}
+					/>
+				)}
+			</div>
 
 			{/* Main Content */}
-			<main className="mt-3 flex flex-1 flex-col justify-between rounded-3xl border border-slate-800 bg-slate-900/45 p-4 sm:p-6">
+			<main className="mt-1 flex flex-1 flex-col justify-between rounded-3xl border border-slate-800 bg-slate-900/45 p-4 sm:p-6">
 				{tab === 'treasure' ? (
 					<TreasureBoxPanel
 						ideas={savedIdeas}

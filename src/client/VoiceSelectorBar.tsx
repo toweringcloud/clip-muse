@@ -43,7 +43,7 @@ export function VoiceSelectorBar({
 	}
 
 	return (
-		<div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800/90 bg-slate-900/60 px-4 py-2.5 text-xs">
+		<div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900/95 px-4 py-2.5 text-xs shadow-md">
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="inline-flex items-center gap-1.5 font-bold text-sky-300">
 					<Volume2 className="h-4 w-4" />
