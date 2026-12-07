@@ -67,9 +67,12 @@ export function VoiceSelectorBar({
 
 	if (voices.length === 0) return null;
 
+	const compareAlphanumeric = (a: VoiceOptionItem, b: VoiceOptionItem) =>
+		a.name.localeCompare(b.name, ['ko', 'en'], { numeric: true, sensitivity: 'base' });
+
 	const currentVoice = voices.find((v) => v.voiceId === selectedVoiceId) ?? voices[0];
-	const femaleVoices = voices.filter((v) => v.gender === 'female');
-	const maleVoices = voices.filter((v) => v.gender !== 'female');
+	const femaleVoices = voices.filter((v) => v.gender === 'female').sort(compareAlphanumeric);
+	const maleVoices = voices.filter((v) => v.gender !== 'female').sort(compareAlphanumeric);
 
 	// Convert ElevenLabs `stability` (0.25..0.85) into intuitive "생동감 (Liveliness)" (15%..75%)
 	// Higher liveliness = lower stability = less robotic monotone!

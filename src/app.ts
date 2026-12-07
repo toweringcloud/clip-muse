@@ -76,7 +76,7 @@ app.get('/api/health', (c) => {
 app.get('/api/voices', async (c) => {
 	const b = getBindings(c.env);
 	const defaultVoiceId = '3TIJuP53f43TXi08ZJE1'; // 지애 · 통통 튀는 브이로그 유튜버
-	const CACHE_VER = 'persona-v3';
+	const CACHE_VER = 'persona-v4-sorted';
 	c.header('Cache-Control', 'no-store');
 
 	if (voicesCache && voicesCache.version === CACHE_VER && voicesCache.expiresAt > Date.now()) {
@@ -129,13 +129,21 @@ app.get('/api/voices', async (c) => {
 					}
 				}
 
-				const merged = [...familyCloned, ...curatedClone];
+				const merged = [...familyCloned, ...curatedClone].sort((a, bItem) =>
+					a.name.localeCompare(bItem.name, ['ko', 'en'], {
+						numeric: true,
+						sensitivity: 'base',
+					}),
+				);
 				voicesCache = {
 					version: CACHE_VER,
 					expiresAt: Date.now() + 10 * 60 * 1000,
 					items: merged,
 				};
-				return c.json({ defaultVoiceId: merged[0]?.voiceId ?? defaultVoiceId, voices: merged });
+				return c.json({
+					defaultVoiceId: familyCloned[0]?.voiceId ?? defaultVoiceId,
+					voices: merged,
+				});
 			}
 		} catch {
 			// Fall back to static curated list cleanly
