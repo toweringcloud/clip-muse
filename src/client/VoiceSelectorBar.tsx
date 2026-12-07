@@ -1,5 +1,6 @@
 import { Play, RotateCcw, SlidersHorizontal, Square, Volume2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
 	DEFAULT_VOICE_TUNING,
 	type VoiceOptionItem,
@@ -184,16 +185,17 @@ export function VoiceSelectorBar({
 				</span>
 			</div>
 
-			{/* Layer Popup: Natural Voice Tone Tuning Modal */}
-			{showTuningModal && (
-				<div
-					className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
-					onClick={() => setShowTuningModal(false)}
-				>
+			{/* Layer Popup: Natural Voice Tone Tuning Modal (rendered in body via Portal so sticky backdrop-blur never clips it!) */}
+			{showTuningModal &&
+				createPortal(
 					<div
-						className="w-full max-w-lg rounded-3xl border border-slate-700 bg-slate-900 p-5 text-xs shadow-2xl"
-						onClick={(e) => e.stopPropagation()}
+						className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/75 p-4 backdrop-blur-sm sm:p-6"
+						onClick={() => setShowTuningModal(false)}
 					>
+						<div
+							className="my-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-700 bg-slate-900 p-5 text-xs text-slate-100 shadow-2xl"
+							onClick={(e) => e.stopPropagation()}
+						>
 						<div className="flex items-center justify-between border-b border-slate-800 pb-3">
 							<div>
 								<h3 className="text-base font-extrabold text-white">
@@ -380,7 +382,8 @@ export function VoiceSelectorBar({
 							</button>
 						</div>
 					</div>
-				</div>
+				</div>,
+				document.body,
 			)}
 		</>
 	);
