@@ -50,6 +50,15 @@ export interface SavedIdeaRow {
 	created_at: string;
 }
 
+export interface VoiceOptionItem {
+	voiceId: string;
+	name: string;
+	category: string;
+	isCustomOrKorean: boolean;
+	badgeKo: string;
+	previewUrl: string | null;
+}
+
 export interface SavedSoundRow {
 	id: string;
 	label: string;

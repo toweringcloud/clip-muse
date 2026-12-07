@@ -18,12 +18,14 @@ function SingleSfxOptionBox({
 	const [loadingStream, setLoadingStream] = useState(false);
 	const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
 	const [audioUrl, setAudioUrl] = useState<string | null>(null);
+	const [wasCachedFree, setWasCachedFree] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [saved, setSaved] = useState(false);
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 
 	async function handleStreamPreview() {
 		if (audioUrl && audioRef.current) {
+			setWasCachedFree(true);
 			audioRef.current.currentTime = 0;
 			await audioRef.current.play();
 			return;
@@ -43,6 +45,9 @@ function SingleSfxOptionBox({
 				const err = (await res.json().catch(() => ({}))) as { error?: string };
 				throw new Error(err.error || '효과음을 만들지 못했어요.');
 			}
+
+			const cacheHeader = res.headers.get('X-Audio-Cache');
+			setWasCachedFree(cacheHeader === 'HIT');
 
 			const blob = await res.blob();
 			const url = URL.createObjectURL(blob);
@@ -84,9 +89,16 @@ function SingleSfxOptionBox({
 	return (
 		<div className="flex flex-col justify-between rounded-2xl border border-violet-500/30 bg-slate-950/90 p-3.5">
 			<div>
-				<span className="inline-block rounded-full bg-violet-500/20 px-2.5 py-0.5 text-[11px] font-bold text-violet-300">
-					{option.badge}
-				</span>
+				<div className="flex flex-wrap items-center justify-between gap-1.5">
+					<span className="inline-block rounded-full bg-violet-500/20 px-2.5 py-0.5 text-[11px] font-bold text-violet-300">
+						{option.badge}
+					</span>
+					{wasCachedFree && (
+						<span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+							✨ 저장된 소리 (무료)
+						</span>
+					)}
+				</div>
 				<h5 className="mt-1.5 text-sm font-bold text-white">{option.labelKo}</h5>
 				<p className="mt-1 text-xs leading-relaxed text-slate-300">{option.descriptionKo}</p>
 			</div>
@@ -107,7 +119,7 @@ function SingleSfxOptionBox({
 						{loadingStream
 							? '소리 만드는 중…'
 							: audioUrl
-								? '다시 들어보기'
+								? '다시 들어보기 (무료)'
 								: '소리 만들어 들어보기'}
 					</button>
 
@@ -164,7 +176,9 @@ export function SfxPairCard({
 			</div>
 
 			{output.costGuideKo && (
-				<p className="mt-2.5 text-[11px] text-violet-300/75">💡 {output.costGuideKo}</p>
+				<p className="mt-2.5 text-[11px] text-violet-300/75">
+					💡 {output.costGuideKo} (한 번 만든 소리는 자동 저장되어 새로고침해도 무료예요!)
+				</p>
 			)}
 		</div>
 	);

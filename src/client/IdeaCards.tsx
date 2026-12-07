@@ -49,25 +49,41 @@ function SmallCopyButton({ text, label }: { text: string; label: string }) {
 function SingleIdeaCard({
 	idea,
 	index,
+	selectedVoiceId,
+	selectedVoiceName,
 	onSaved,
 	onAskSfxForIdea,
 }: {
 	idea: StockIdeaCandidate;
 	index: number;
+	selectedVoiceId: string;
+	selectedVoiceName?: string;
 	onSaved: () => void;
 	onAskSfxForIdea: (idea: StockIdeaCandidate) => void;
 }) {
 	const [ttsLoading, setTtsLoading] = useState(false);
-	const [ttsAudioUrl, setTtsAudioUrl] = useState<string | null>(null);
+	// Cache object URLs per voiceId in browser memory too
+	const [ttsUrlByVoice, setTtsUrlByVoice] = useState<Record<string, string>>({});
+	const [activeAudioUrl, setActiveAudioUrl] = useState<string | null>(null);
+	const [wasCachedFree, setWasCachedFree] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [saved, setSaved] = useState(false);
 	const [showParentPack, setShowParentPack] = useState(false);
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 
 	async function handlePlayVoiceGuide() {
-		if (ttsAudioUrl && audioRef.current) {
-			audioRef.current.currentTime = 0;
-			await audioRef.current.play();
+		const voiceKey = selectedVoiceId || 'default';
+		const existingUrl = ttsUrlByVoice[voiceKey];
+
+		if (existingUrl) {
+			setActiveAudioUrl(existingUrl);
+			setWasCachedFree(true);
+			setTimeout(() => {
+				if (audioRef.current) {
+					audioRef.current.currentTime = 0;
+					audioRef.current.play().catch(() => {});
+				}
+			}, 30);
 			return;
 		}
 
@@ -77,15 +93,21 @@ function SingleIdeaCard({
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
+					voiceId: selectedVoiceId || undefined,
 					text:
 						idea.voiceGuideScript ||
 						`${idea.title}! ${idea.propTip} ${idea.cameraMission} ${idea.copySpaceTip}`,
 				}),
 			});
 			if (!res.ok) throw new Error('TTS failed');
+
+			const cacheHeader = res.headers.get('X-Audio-Cache');
+			setWasCachedFree(cacheHeader === 'HIT');
+
 			const blob = await res.blob();
 			const url = URL.createObjectURL(blob);
-			setTtsAudioUrl(url);
+			setTtsUrlByVoice((prev) => ({ ...prev, [voiceKey]: url }));
+			setActiveAudioUrl(url);
 			setTimeout(() => {
 				audioRef.current?.play().catch(() => {});
 			}, 60);
@@ -113,6 +135,8 @@ function SingleIdeaCard({
 			setSaving(false);
 		}
 	}
+
+	const currentVoiceCached = Boolean(ttsUrlByVoice[selectedVoiceId || 'default']);
 
 	return (
 		<div className="rounded-2xl border border-indigo-500/30 bg-slate-900/95 p-4 shadow-md">
@@ -167,7 +191,11 @@ function SingleIdeaCard({
 					) : (
 						<Volume2 className="h-3.5 w-3.5 text-sky-300" />
 					)}
-					{ttsLoading ? '선생님 목소리 준비 중…' : '🔊 촬영 가이드 목소리로 듣기'}
+					{ttsLoading
+						? '목소리 준비 중…'
+						: currentVoiceCached
+							? `🔊 ${selectedVoiceName ? `${selectedVoiceName} 목소리 ` : ''}다시 듣기 (무료)`
+							: `🔊 ${selectedVoiceName ? `${selectedVoiceName} 목소리로 ` : ''}촬영 가이드 듣기`}
 				</button>
 
 				<button
@@ -177,10 +205,16 @@ function SingleIdeaCard({
 				>
 					<Sparkles className="h-3.5 w-3.5 text-violet-300" />🎵 어울리는 효과음 2개 만들기
 				</button>
+
+				{wasCachedFree && (
+					<span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+						✨ 저장된 목소리 (무료 재생)
+					</span>
+				)}
 			</div>
 
-			{ttsAudioUrl && (
-				<audio ref={audioRef} controls src={ttsAudioUrl} className="mt-2.5 h-9 w-full" />
+			{activeAudioUrl && (
+				<audio ref={audioRef} controls src={activeAudioUrl} className="mt-2.5 h-9 w-full" />
 			)}
 
 			{/* Public Trend Verification Links (KR & Global Balanced) */}
@@ -245,10 +279,14 @@ function SingleIdeaCard({
 
 export function IdeaCardsList({
 	output,
+	selectedVoiceId,
+	selectedVoiceName,
 	onIdeaSaved,
 	onAskSfxForIdea,
 }: {
 	output: NicheToolOutput;
+	selectedVoiceId: string;
+	selectedVoiceName?: string;
 	onIdeaSaved: () => void;
 	onAskSfxForIdea: (idea: StockIdeaCandidate) => void;
 }) {
@@ -272,6 +310,8 @@ export function IdeaCardsList({
 						key={idea.id}
 						idea={idea}
 						index={idx}
+						selectedVoiceId={selectedVoiceId}
+						selectedVoiceName={selectedVoiceName}
 						onSaved={onIdeaSaved}
 						onAskSfxForIdea={onAskSfxForIdea}
 					/>

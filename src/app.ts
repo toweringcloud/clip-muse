@@ -3,11 +3,26 @@ import { Hono } from 'hono';
 import { ClipMuse } from './agents/clip-muse.ts';
 import { Hello } from './agents/hello.ts';
 import { type AppBindings, getBindings, resolveChatModel } from './shared/runtime-env.ts';
-import type { SavedIdeaRow, SavedSoundRow, StockIdeaCandidate } from './shared/types.ts';
+import type {
+	SavedIdeaRow,
+	SavedSoundRow,
+	StockIdeaCandidate,
+	VoiceOptionItem,
+} from './shared/types.ts';
 
 const app = new Hono<{ Bindings: AppBindings }>();
 
 let schemaInitialized = false;
+let voicesCache: { expiresAt: number; items: VoiceOptionItem[] } | null = null;
+
+async function sha256Hex(input: string): Promise<string> {
+	const bytes = new TextEncoder().encode(input);
+	const digest = await crypto.subtle.digest('SHA-256', bytes);
+	return Array.from(new Uint8Array(digest))
+		.map((b) => b.toString(16).padStart(2, '0'))
+		.join('')
+		.slice(0, 32);
+}
 
 async function ensureTables(db: D1Database | undefined) {
 	if (!db || schemaInitialized) return;
@@ -54,7 +69,85 @@ app.get('/api/health', (c) => {
 	});
 });
 
-// 2. Voice Input -> Korean Text (ElevenLabs Scribe STT)
+// 2. List Available ElevenLabs Voices (Korean / Custom voices prioritized first!)
+app.get('/api/voices', async (c) => {
+	const b = getBindings(c.env);
+	const defaultVoiceId = b.ELEVENLABS_VOICE_ID || 'uyVNoMrnUku1dZyVEXwD';
+
+	if (voicesCache && voicesCache.expiresAt > Date.now()) {
+		return c.json({ defaultVoiceId, voices: voicesCache.items });
+	}
+
+	if (!b.ELEVENLABS_API_KEY) {
+		return c.json({ defaultVoiceId, voices: [] });
+	}
+
+	try {
+		const res = await fetch('https://api.elevenlabs.io/v1/voices', {
+			headers: { 'xi-api-key': b.ELEVENLABS_API_KEY },
+		});
+		if (!res.ok) {
+			return c.json({ defaultVoiceId, voices: [] });
+		}
+
+		const data = (await res.json()) as {
+			voices?: Array<{
+				voice_id: string;
+				name: string;
+				category?: string;
+				preview_url?: string | null;
+				labels?: Record<string, string>;
+			}>;
+		};
+
+		const items: VoiceOptionItem[] = (data.voices ?? []).map((v) => {
+			const category = v.category ?? 'premade';
+			const lang = (v.labels?.language ?? '').toLowerCase();
+			const isCustomOrKorean =
+				category !== 'premade' || lang === 'ko' || /[가-힣]/.test(v.name);
+
+			const genderKo =
+				v.labels?.gender === 'female'
+					? '언니·선생님'
+					: v.labels?.gender === 'male'
+						? '오빠·삼촌'
+						: '다정한 친구';
+
+			return {
+				voiceId: v.voice_id,
+				name: v.name.split(' - ')[0].trim(),
+				category,
+				isCustomOrKorean,
+				badgeKo: isCustomOrKorean ? `🇰🇷 한국어 추천 (${genderKo})` : `🌍 기본 목소리 (${genderKo})`,
+				previewUrl: v.preview_url ?? null,
+			};
+		});
+
+		// Sort Korean / professional / cloned voices first so the child sees natural Korean voices at top
+		items.sort((a, bItem) => {
+			if (a.isCustomOrKorean !== bItem.isCustomOrKorean) {
+				return a.isCustomOrKorean ? -1 : 1;
+			}
+			return a.name.localeCompare(bItem.name, 'ko');
+		});
+
+		voicesCache = {
+			expiresAt: Date.now() + 5 * 60 * 1000,
+			items,
+		};
+
+		const preferredDefault =
+			items.find((v) => v.isCustomOrKorean)?.voiceId ??
+			items.find((v) => v.voiceId === defaultVoiceId)?.voiceId ??
+			defaultVoiceId;
+
+		return c.json({ defaultVoiceId: preferredDefault, voices: items });
+	} catch {
+		return c.json({ defaultVoiceId, voices: [] });
+	}
+});
+
+// 3. Voice Input -> Korean Text (ElevenLabs Scribe STT)
 app.post('/api/voice/stt', async (c) => {
 	const b = getBindings(c.env);
 	if (!b.ELEVENLABS_API_KEY) {
@@ -92,21 +185,37 @@ app.post('/api/voice/stt', async (c) => {
 	return c.json({ text: (result.text ?? '').trim() });
 });
 
-// 3. Stream SFX Audio Preview (ElevenLabs Sound Generation -> ReadableStream)
+// 4. SFX Audio Preview with Permanent R2 Hash Cache (0 credits on repeat / reload!)
 app.post('/api/sfx/stream', async (c) => {
 	const b = getBindings(c.env);
-	if (!b.ELEVENLABS_API_KEY) {
-		return c.json({ error: '효과음 생성을 위한 ElevenLabs 키가 설정되지 않았어요.' }, 503);
-	}
-
 	const body = await c.req.json<{ promptEn: string; durationSeconds?: number }>();
 	const promptEn = (body.promptEn ?? '').trim();
 	if (!promptEn) {
 		return c.json({ error: '효과음 설명이 비어 있어요.' }, 400);
 	}
 
-	// Optimal cost: explicit 3.0s = 120 credits (40 credits/sec) vs 200 credits flat on auto!
 	const duration = Math.min(Math.max(body.durationSeconds ?? 3, 1.5), 8);
+	const hash = await sha256Hex(`sfx:v1:${duration.toFixed(1)}:${promptEn.toLowerCase()}`);
+	const cacheKey = `cache/sfx/${hash}.mp3`;
+
+	// Check R2 cache first -> 0 ElevenLabs credits used on cache HIT!
+	if (b.SFX_BUCKET) {
+		const cached = await b.SFX_BUCKET.get(cacheKey);
+		if (cached) {
+			return new Response(cached.body, {
+				headers: {
+					'Content-Type': 'audio/mpeg',
+					'Cache-Control': 'public, max-age=31536000, immutable',
+					'X-Audio-Cache': 'HIT',
+					'X-Estimated-Credits': '0',
+				},
+			});
+		}
+	}
+
+	if (!b.ELEVENLABS_API_KEY) {
+		return c.json({ error: '효과음 생성을 위한 ElevenLabs 키가 설정되지 않았어요.' }, 503);
+	}
 
 	const upstream = await fetch('https://api.elevenlabs.io/v1/sound-generation', {
 		method: 'POST',
@@ -121,7 +230,7 @@ app.post('/api/sfx/stream', async (c) => {
 		}),
 	});
 
-	if (!upstream.ok || !upstream.body) {
+	if (!upstream.ok) {
 		const errText = await upstream.text().catch(() => '');
 		return c.json(
 			{ error: `효과음을 만들지 못했어요 (${upstream.status}): ${errText.slice(0, 120)}` },
@@ -129,29 +238,56 @@ app.post('/api/sfx/stream', async (c) => {
 		);
 	}
 
-	return new Response(upstream.body, {
+	const audioBytes = await upstream.arrayBuffer();
+
+	if (b.SFX_BUCKET && audioBytes.byteLength > 0) {
+		await b.SFX_BUCKET.put(cacheKey, audioBytes, {
+			httpMetadata: { contentType: 'audio/mpeg' },
+			customMetadata: { promptEn, duration: String(duration) },
+		});
+	}
+
+	return new Response(audioBytes, {
 		headers: {
 			'Content-Type': 'audio/mpeg',
-			'Cache-Control': 'no-store',
+			'Cache-Control': 'public, max-age=31536000, immutable',
+			'X-Audio-Cache': 'MISS',
 			'X-Estimated-Credits': String(Math.round(duration * 40)),
 		},
 	});
 });
 
-// 4. Child-friendly Shooting Voice Guide Preview (ElevenLabs Multilingual v2 TTS Stream)
+// 5. Child-friendly Shooting Voice Guide TTS with Permanent R2 Hash Cache (0 credits on repeat!)
 app.post('/api/tts/stream', async (c) => {
 	const b = getBindings(c.env);
-	if (!b.ELEVENLABS_API_KEY) {
-		return c.json({ error: '음성 가이드를 위한 ElevenLabs 키가 설정되지 않았어요.' }, 503);
-	}
-
-	const body = await c.req.json<{ text: string }>();
+	const body = await c.req.json<{ text: string; voiceId?: string }>();
 	const text = (body.text ?? '').trim();
 	if (!text) {
 		return c.json({ error: '읽어줄 대본이 없어요.' }, 400);
 	}
 
-	const voiceId = b.ELEVENLABS_VOICE_ID || '21m00Tcm4TlvDq8ikWAM';
+	const voiceId = (body.voiceId ?? '').trim() || b.ELEVENLABS_VOICE_ID || 'uyVNoMrnUku1dZyVEXwD';
+	const hash = await sha256Hex(`tts:v1:${voiceId}:${text}`);
+	const cacheKey = `cache/tts/${hash}.mp3`;
+
+	// Check R2 cache first -> 0 ElevenLabs credits used on cache HIT!
+	if (b.SFX_BUCKET) {
+		const cached = await b.SFX_BUCKET.get(cacheKey);
+		if (cached) {
+			return new Response(cached.body, {
+				headers: {
+					'Content-Type': 'audio/mpeg',
+					'Cache-Control': 'public, max-age=31536000, immutable',
+					'X-Audio-Cache': 'HIT',
+				},
+			});
+		}
+	}
+
+	if (!b.ELEVENLABS_API_KEY) {
+		return c.json({ error: '음성 가이드를 위한 ElevenLabs 키가 설정되지 않았어요.' }, 503);
+	}
+
 	const upstream = await fetch(
 		`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`,
 		{
@@ -173,7 +309,7 @@ app.post('/api/tts/stream', async (c) => {
 		},
 	);
 
-	if (!upstream.ok || !upstream.body) {
+	if (!upstream.ok) {
 		const errText = await upstream.text().catch(() => '');
 		return c.json(
 			{ error: `음성 가이드를 불러오지 못했어요 (${upstream.status}): ${errText.slice(0, 120)}` },
@@ -181,15 +317,25 @@ app.post('/api/tts/stream', async (c) => {
 		);
 	}
 
-	return new Response(upstream.body, {
+	const audioBytes = await upstream.arrayBuffer();
+
+	if (b.SFX_BUCKET && audioBytes.byteLength > 0) {
+		await b.SFX_BUCKET.put(cacheKey, audioBytes, {
+			httpMetadata: { contentType: 'audio/mpeg' },
+			customMetadata: { voiceId },
+		});
+	}
+
+	return new Response(audioBytes, {
 		headers: {
 			'Content-Type': 'audio/mpeg',
-			'Cache-Control': 'no-store',
+			'Cache-Control': 'public, max-age=31536000, immutable',
+			'X-Audio-Cache': 'MISS',
 		},
 	});
 });
 
-// 5. Save Chosen SFX to R2 (`clip-muse`) + Metadata to D1 (`clip-muse`)
+// 6. Save Chosen SFX to Treasure Box (`saved_sounds` + R2)
 app.post('/api/sounds', async (c) => {
 	const b = getBindings(c.env);
 	if (!b.SFX_BUCKET || !b.DB) {
@@ -303,7 +449,7 @@ app.delete('/api/sounds/:id', async (c) => {
 	return c.json({ ok: true });
 });
 
-// 6. Save & List Chosen Stock Ideas (`clip-muse` D1)
+// 7. Save & List Chosen Stock Ideas
 app.post('/api/ideas', async (c) => {
 	const b = getBindings(c.env);
 	if (!b.DB) {

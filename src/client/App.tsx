@@ -3,7 +3,7 @@ import { Clapperboard, Gift, Loader2, PlusCircle, Send, Sparkles } from 'lucide-
 import { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { StockIdeaCandidate } from '../shared/types.ts';
+import type { StockIdeaCandidate, VoiceOptionItem } from '../shared/types.ts';
 import { IdeaCardsList, type NicheToolOutput } from './IdeaCards.tsx';
 import { SfxPairCard, type SfxPairToolOutput } from './SfxPairCard.tsx';
 import {
@@ -12,6 +12,7 @@ import {
 	TreasureBoxPanel,
 } from './TreasureBoxPanel.tsx';
 import { VoiceRecorderButton } from './VoiceRecorderButton.tsx';
+import { VoiceSelectorBar } from './VoiceSelectorBar.tsx';
 
 type ViewTab = 'clip-muse' | 'treasure' | 'hello';
 
@@ -43,11 +44,15 @@ const QUICK_PROMPTS: Record<'clip-muse' | 'hello', { label: string; prompt: stri
 
 function ToolPartRenderer({
 	part,
+	selectedVoiceId,
+	selectedVoiceName,
 	onIdeaSaved,
 	onSoundSaved,
 	onAskSfxForIdea,
 }: {
 	part: Extract<FlueConversationPart, { type: 'dynamic-tool' }>;
+	selectedVoiceId: string;
+	selectedVoiceName?: string;
 	onIdeaSaved: () => void;
 	onSoundSaved: () => void;
 	onAskSfxForIdea: (idea: StockIdeaCandidate) => void;
@@ -71,6 +76,8 @@ function ToolPartRenderer({
 		return (
 			<IdeaCardsList
 				output={(part.output ?? {}) as NicheToolOutput}
+				selectedVoiceId={selectedVoiceId}
+				selectedVoiceName={selectedVoiceName}
 				onIdeaSaved={onIdeaSaved}
 				onAskSfxForIdea={onAskSfxForIdea}
 			/>
@@ -99,6 +106,14 @@ export function App() {
 	const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 	const [savedIdeas, setSavedIdeas] = useState<SavedIdeaItem[]>([]);
 	const [savedSounds, setSavedSounds] = useState<SavedSoundItem[]>([]);
+	const [voices, setVoices] = useState<VoiceOptionItem[]>([]);
+	const [selectedVoiceId, setSelectedVoiceId] = useState<string>(() => {
+		try {
+			return localStorage.getItem('clipmuse_voice_id') ?? '';
+		} catch {
+			return '';
+		}
+	});
 
 	const activeAgentName: 'clip-muse' | 'hello' = tab === 'hello' ? 'hello' : 'clip-muse';
 	const conversationId = sessionMap[activeAgentName];
@@ -130,6 +145,38 @@ export function App() {
 	useEffect(() => {
 		refreshTreasureBox();
 	}, [refreshTreasureBox]);
+
+	useEffect(() => {
+		let cancelled = false;
+		fetch('/api/voices')
+			.then((r) =>
+				r.ok
+					? (r.json() as Promise<{ defaultVoiceId?: string; voices?: VoiceOptionItem[] }>)
+					: null,
+			)
+			.then((data) => {
+				if (cancelled || !data) return;
+				const list = data.voices ?? [];
+				setVoices(list);
+				setSelectedVoiceId((prev) => {
+					if (prev && list.some((v) => v.voiceId === prev)) return prev;
+					return data.defaultVoiceId ?? list[0]?.voiceId ?? '';
+				});
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+
+	function handleChangeVoice(nextVoiceId: string) {
+		setSelectedVoiceId(nextVoiceId);
+		try {
+			localStorage.setItem('clipmuse_voice_id', nextVoiceId);
+		} catch {
+			// Ignore storage quota errors
+		}
+	}
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault();
@@ -170,6 +217,7 @@ export function App() {
 	}
 
 	const totalTreasures = savedIdeas.length + savedSounds.length;
+	const selectedVoiceName = voices.find((v) => v.voiceId === selectedVoiceId)?.name;
 
 	return (
 		<div className="mx-auto flex min-h-screen max-w-5xl flex-col px-4 py-6 sm:px-6">
@@ -251,8 +299,17 @@ export function App() {
 				</div>
 			</header>
 
+			{/* Voice Picker Bar (Korean voices prioritized + free sample preview) */}
+			{tab === 'clip-muse' && (
+				<VoiceSelectorBar
+					voices={voices}
+					selectedVoiceId={selectedVoiceId}
+					onChangeVoiceId={handleChangeVoice}
+				/>
+			)}
+
 			{/* Main Content */}
-			<main className="mt-4 flex flex-1 flex-col justify-between rounded-3xl border border-slate-800 bg-slate-900/45 p-4 sm:p-6">
+			<main className="mt-3 flex flex-1 flex-col justify-between rounded-3xl border border-slate-800 bg-slate-900/45 p-4 sm:p-6">
 				{tab === 'treasure' ? (
 					<TreasureBoxPanel
 						ideas={savedIdeas}
@@ -324,6 +381,8 @@ export function App() {
 																<ToolPartRenderer
 																	key={part.toolCallId}
 																	part={part}
+																	selectedVoiceId={selectedVoiceId}
+																	selectedVoiceName={selectedVoiceName}
 																	onIdeaSaved={refreshTreasureBox}
 																	onSoundSaved={refreshTreasureBox}
 																	onAskSfxForIdea={handleAskSfxForIdea}
