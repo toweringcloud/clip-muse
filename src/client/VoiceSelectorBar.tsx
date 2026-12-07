@@ -17,9 +17,8 @@ export function VoiceSelectorBar({
 	if (voices.length === 0) return null;
 
 	const currentVoice = voices.find((v) => v.voiceId === selectedVoiceId) ?? voices[0];
-	const koreanFemaleVoices = voices.filter((v) => v.isCustomOrKorean && v.gender === 'female');
-	const koreanMaleVoices = voices.filter((v) => v.isCustomOrKorean && v.gender !== 'female');
-	const globalVoices = voices.filter((v) => !v.isCustomOrKorean);
+	const femaleVoices = voices.filter((v) => v.gender === 'female');
+	const maleVoices = voices.filter((v) => v.gender !== 'female');
 
 	function handleToggleSample() {
 		if (!currentVoice?.previewUrl) return;
@@ -48,7 +47,7 @@ export function VoiceSelectorBar({
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="inline-flex items-center gap-1.5 font-bold text-sky-300">
 					<Volume2 className="h-4 w-4" />
-					촬영 가이드 읽어줄 목소리:
+					누가 읽어줄까요?
 				</span>
 
 				<select
@@ -62,29 +61,20 @@ export function VoiceSelectorBar({
 					}}
 					className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-100 focus:border-sky-400 focus:outline-none"
 				>
-					{koreanFemaleVoices.length > 0 && (
-						<optgroup label={`🌟 밝고 다정한 언니 · 선생님 (${koreanFemaleVoices.length}명)`}>
-							{koreanFemaleVoices.map((v) => (
+					{femaleVoices.length > 0 && (
+						<optgroup label="✨ 여자 캐릭터">
+							{femaleVoices.map((v) => (
 								<option key={v.voiceId} value={v.voiceId}>
-									👧 {v.name} — {v.badgeKo}
+									{v.name} · {v.badgeKo}
 								</option>
 							))}
 						</optgroup>
 					)}
-					{koreanMaleVoices.length > 0 && (
-						<optgroup label={`🚀 신나고 친절한 오빠 · 선생님 (${koreanMaleVoices.length}명)`}>
-							{koreanMaleVoices.map((v) => (
+					{maleVoices.length > 0 && (
+						<optgroup label="🚀 남자 캐릭터">
+							{maleVoices.map((v) => (
 								<option key={v.voiceId} value={v.voiceId}>
-									👦 {v.name} — {v.badgeKo}
-								</option>
-							))}
-						</optgroup>
-					)}
-					{globalVoices.length > 0 && (
-						<optgroup label="🌍 글로벌 다국어 목소리">
-							{globalVoices.map((v) => (
-								<option key={v.voiceId} value={v.voiceId}>
-									{v.name} — {v.badgeKo}
+									{v.name} · {v.badgeKo}
 								</option>
 							))}
 						</optgroup>
@@ -105,7 +95,7 @@ export function VoiceSelectorBar({
 						) : (
 							<>
 								<Play className="h-3 w-3 fill-current" />
-								목소리 맛보기 (무료)
+								미리 들어보기 (무료)
 							</>
 						)}
 					</button>
@@ -113,7 +103,7 @@ export function VoiceSelectorBar({
 			</div>
 
 			<span className="text-[11px] text-emerald-300/90">
-				✨ 한 번 만든 목소리와 효과음은 자동 저장되어 새로고침해도 무료로 계속 들을 수 있어요!
+				✨ 한 번 들은 설명과 효과음은 자동 저장되어 계속 무료예요!
 			</span>
 		</div>
 	);

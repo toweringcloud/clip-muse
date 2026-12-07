@@ -14,7 +14,7 @@ import type {
 const app = new Hono<{ Bindings: AppBindings }>();
 
 let schemaInitialized = false;
-let voicesCache: { expiresAt: number; items: VoiceOptionItem[] } | null = null;
+let voicesCache: { version: string; expiresAt: number; items: VoiceOptionItem[] } | null = null;
 
 async function sha256Hex(input: string): Promise<string> {
 	const bytes = new TextEncoder().encode(input);
@@ -70,12 +70,14 @@ app.get('/api/health', (c) => {
 	});
 });
 
-// 2. List Curated Young & Energetic Korean Voices (6 언니/선생님 + 6 오빠/선생님)
+// 2. List Curated Young & Energetic Korean Voices (12 distinct personas)
 app.get('/api/voices', async (c) => {
 	const b = getBindings(c.env);
-	const defaultVoiceId = '3TIJuP53f43TXi08ZJE1'; // 지애 언니 (통통 튀고 밝은 크리에이터 언니)
+	const defaultVoiceId = '3TIJuP53f43TXi08ZJE1'; // 지애 · 통통 튀는 브이로그 유튜버
+	const CACHE_VER = 'persona-v3';
+	c.header('Cache-Control', 'no-store');
 
-	if (voicesCache && voicesCache.expiresAt > Date.now()) {
+	if (voicesCache && voicesCache.version === CACHE_VER && voicesCache.expiresAt > Date.now()) {
 		return c.json({ defaultVoiceId, voices: voicesCache.items });
 	}
 
@@ -104,7 +106,6 @@ app.get('/api/voices', async (c) => {
 					if (v.preview_url) {
 						previewById.set(v.voice_id, v.preview_url);
 					}
-					// If user directly cloned a family voice (`cloned`), include it at top!
 					if (v.category === 'cloned') {
 						const gender: VoiceOptionItem['gender'] =
 							v.labels?.gender === 'male' ? 'male' : 'female';
@@ -114,7 +115,7 @@ app.get('/api/voices', async (c) => {
 							category: 'cloned',
 							gender,
 							isCustomOrKorean: true,
-							badgeKo: '💖 직접 만든 우리 가족 목소리',
+							badgeKo: '우리 가족 직접 녹음',
 							previewUrl: v.preview_url ?? null,
 						});
 					}
@@ -128,6 +129,7 @@ app.get('/api/voices', async (c) => {
 
 				const merged = [...familyCloned, ...curatedClone];
 				voicesCache = {
+					version: CACHE_VER,
 					expiresAt: Date.now() + 10 * 60 * 1000,
 					items: merged,
 				};
