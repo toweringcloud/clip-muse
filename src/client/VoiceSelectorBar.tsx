@@ -63,19 +63,19 @@ export function VoiceSelectorBar({
 					className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-100 focus:border-sky-400 focus:outline-none"
 				>
 					{koreanFemaleVoices.length > 0 && (
-						<optgroup label={`🇰🇷 한국어 여성 목소리 (${koreanFemaleVoices.length}명 — 언니·엄마·선생님)`}>
+						<optgroup label={`🌟 밝고 다정한 언니 · 선생님 (${koreanFemaleVoices.length}명)`}>
 							{koreanFemaleVoices.map((v) => (
 								<option key={v.voiceId} value={v.voiceId}>
-									👩 {v.name} — {v.badgeKo}
+									👧 {v.name} — {v.badgeKo}
 								</option>
 							))}
 						</optgroup>
 					)}
 					{koreanMaleVoices.length > 0 && (
-						<optgroup label={`🇰🇷 한국어 남성 목소리 (${koreanMaleVoices.length}명 — 오빠·아빠·삼촌)`}>
+						<optgroup label={`🚀 신나고 친절한 오빠 · 선생님 (${koreanMaleVoices.length}명)`}>
 							{koreanMaleVoices.map((v) => (
 								<option key={v.voiceId} value={v.voiceId}>
-									👨 {v.name} — {v.badgeKo}
+									👦 {v.name} — {v.badgeKo}
 								</option>
 							))}
 						</optgroup>

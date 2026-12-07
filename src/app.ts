@@ -2,6 +2,7 @@ import { createAgentRouter } from '@flue/runtime/routing';
 import { Hono } from 'hono';
 import { ClipMuse } from './agents/clip-muse.ts';
 import { Hello } from './agents/hello.ts';
+import { CURATED_YOUTH_KOREAN_VOICES } from './shared/curated-voices.ts';
 import { type AppBindings, getBindings, resolveChatModel } from './shared/runtime-env.ts';
 import type {
 	SavedIdeaRow,
@@ -69,150 +70,75 @@ app.get('/api/health', (c) => {
 	});
 });
 
-// 2. List Available ElevenLabs Voices (Balanced Korean Female & Male voices!)
+// 2. List Curated Young & Energetic Korean Voices (6 언니/선생님 + 6 오빠/선생님)
 app.get('/api/voices', async (c) => {
 	const b = getBindings(c.env);
-	const defaultVoiceId = b.ELEVENLABS_VOICE_ID || 'uyVNoMrnUku1dZyVEXwD';
+	const defaultVoiceId = '3TIJuP53f43TXi08ZJE1'; // 지애 언니 (통통 튀고 밝은 크리에이터 언니)
 
 	if (voicesCache && voicesCache.expiresAt > Date.now()) {
 		return c.json({ defaultVoiceId, voices: voicesCache.items });
 	}
 
-	if (!b.ELEVENLABS_API_KEY) {
-		return c.json({ defaultVoiceId, voices: [] });
-	}
+	const curatedClone: VoiceOptionItem[] = CURATED_YOUTH_KOREAN_VOICES.map((v) => ({ ...v }));
 
-	try {
-		// Fetch user's account voices + ElevenLabs Korean Female Shared Voices in parallel
-		// so Korean female & male voices have a balanced ~1:1 ratio!
-		const [res, sharedFemaleRes] = await Promise.all([
-			fetch('https://api.elevenlabs.io/v1/voices', {
+	if (b.ELEVENLABS_API_KEY) {
+		try {
+			const res = await fetch('https://api.elevenlabs.io/v1/voices', {
 				headers: { 'xi-api-key': b.ELEVENLABS_API_KEY },
-			}),
-			fetch(
-				'https://api.elevenlabs.io/v1/shared-voices?language=ko&gender=female&page_size=20',
-				{ headers: { 'xi-api-key': b.ELEVENLABS_API_KEY } },
-			).catch(() => null),
-		]);
-
-		if (!res.ok) {
-			return c.json({ defaultVoiceId, voices: [] });
-		}
-
-		const data = (await res.json()) as {
-			voices?: Array<{
-				voice_id: string;
-				name: string;
-				category?: string;
-				preview_url?: string | null;
-				labels?: Record<string, string>;
-			}>;
-		};
-
-		const seenIds = new Set<string>();
-		const items: VoiceOptionItem[] = [];
-
-		for (const v of data.voices ?? []) {
-			seenIds.add(v.voice_id);
-			const category = v.category ?? 'premade';
-			const lang = (v.labels?.language ?? '').toLowerCase();
-			const isCustomOrKorean =
-				category !== 'premade' || lang === 'ko' || /[가-힣]/.test(v.name);
-
-			const rawGender = (v.labels?.gender ?? '').toLowerCase();
-			const inferredMale =
-				rawGender === 'male' || /남성|장섭|한길|테오/.test(v.name);
-			const gender: VoiceOptionItem['gender'] =
-				rawGender === 'female' ? 'female' : inferredMale ? 'male' : 'neutral';
-
-			const roleLabel =
-				gender === 'female'
-					? '언니·엄마·선생님'
-					: gender === 'male'
-						? '오빠·아빠·삼촌'
-						: '다정한 친구';
-
-			items.push({
-				voiceId: v.voice_id,
-				name: v.name.split(' - ')[0].trim(),
-				category,
-				gender,
-				isCustomOrKorean,
-				badgeKo: isCustomOrKorean
-					? `🇰🇷 한국어 추천 (${roleLabel})`
-					: `🌍 기본 목소리 (${roleLabel})`,
-				previewUrl: v.preview_url ?? null,
 			});
+			if (res.ok) {
+				const data = (await res.json()) as {
+					voices?: Array<{
+						voice_id: string;
+						name: string;
+						category?: string;
+						preview_url?: string | null;
+						labels?: Record<string, string>;
+					}>;
+				};
+
+				const previewById = new Map<string, string>();
+				const familyCloned: VoiceOptionItem[] = [];
+
+				for (const v of data.voices ?? []) {
+					if (v.preview_url) {
+						previewById.set(v.voice_id, v.preview_url);
+					}
+					// If user directly cloned a family voice (`cloned`), include it at top!
+					if (v.category === 'cloned') {
+						const gender: VoiceOptionItem['gender'] =
+							v.labels?.gender === 'male' ? 'male' : 'female';
+						familyCloned.push({
+							voiceId: v.voice_id,
+							name: v.name.split(' - ')[0].trim(),
+							category: 'cloned',
+							gender,
+							isCustomOrKorean: true,
+							badgeKo: '💖 직접 만든 우리 가족 목소리',
+							previewUrl: v.preview_url ?? null,
+						});
+					}
+				}
+
+				for (const item of curatedClone) {
+					if (!item.previewUrl && previewById.has(item.voiceId)) {
+						item.previewUrl = previewById.get(item.voiceId) ?? null;
+					}
+				}
+
+				const merged = [...familyCloned, ...curatedClone];
+				voicesCache = {
+					expiresAt: Date.now() + 10 * 60 * 1000,
+					items: merged,
+				};
+				return c.json({ defaultVoiceId: merged[0]?.voiceId ?? defaultVoiceId, voices: merged });
+			}
+		} catch {
+			// Fall back to static curated list cleanly
 		}
-
-		// Top up Korean female voices from ElevenLabs Shared Voice Library to match Korean male count
-		const koMaleCount = items.filter((v) => v.isCustomOrKorean && v.gender === 'male').length;
-		let koFemaleCount = items.filter((v) => v.isCustomOrKorean && v.gender === 'female').length;
-		const targetFemaleCount = Math.max(koMaleCount, 8);
-
-		if (sharedFemaleRes?.ok && koFemaleCount < targetFemaleCount) {
-			const sharedData = (await sharedFemaleRes.json()) as {
-				voices?: Array<{
-					voice_id: string;
-					name: string;
-					preview_url?: string | null;
-					free_users_allowed?: boolean;
-				}>;
-			};
-
-			for (const sv of sharedData.voices ?? []) {
-				if (koFemaleCount >= targetFemaleCount) break;
-				if (seenIds.has(sv.voice_id) || sv.free_users_allowed === false) continue;
-
-				seenIds.add(sv.voice_id);
-				koFemaleCount += 1;
-
-				const cleanName = sv.name.split(' - ')[0].trim();
-				const toneHint = sv.name.includes(' - ') ? sv.name.split(' - ')[1].trim() : '';
-				const friendlyTone = /mom|warm/i.test(toneHint)
-					? '따뜻한 엄마·선생님'
-					: /story|calm/i.test(toneHint)
-						? '차분한 동화 구연'
-						: '밝고 또렷한 언니·선생님';
-
-				items.push({
-					voiceId: sv.voice_id,
-					name: cleanName,
-					category: 'shared-ko',
-					gender: 'female',
-					isCustomOrKorean: true,
-					badgeKo: `🇰🇷 한국어 추천 (${friendlyTone})`,
-					previewUrl: sv.preview_url ?? null,
-				});
-			}
-		}
-
-		// Sort: Korean Female -> Korean Male -> Global voices
-		items.sort((a, bItem) => {
-			if (a.isCustomOrKorean !== bItem.isCustomOrKorean) {
-				return a.isCustomOrKorean ? -1 : 1;
-			}
-			if (a.gender !== bItem.gender) {
-				const order = { female: 0, male: 1, neutral: 2 };
-				return order[a.gender] - order[bItem.gender];
-			}
-			return a.name.localeCompare(bItem.name, 'ko');
-		});
-
-		voicesCache = {
-			expiresAt: Date.now() + 5 * 60 * 1000,
-			items,
-		};
-
-		const preferredDefault =
-			items.find((v) => v.isCustomOrKorean && v.gender === 'female')?.voiceId ??
-			items.find((v) => v.isCustomOrKorean)?.voiceId ??
-			defaultVoiceId;
-
-		return c.json({ defaultVoiceId: preferredDefault, voices: items });
-	} catch {
-		return c.json({ defaultVoiceId, voices: [] });
 	}
+
+	return c.json({ defaultVoiceId, voices: curatedClone });
 });
 
 // 3. Voice Input -> Korean Text (ElevenLabs Scribe STT)
