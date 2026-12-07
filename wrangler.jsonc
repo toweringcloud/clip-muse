@@ -14,7 +14,8 @@
 	},
 	// Keyless Cloudflare Workers AI binding (`cloudflare/@cf/...` fallback models).
 	"ai": {
-		"binding": "AI"
+		"binding": "AI",
+		"remote": true
 	},
 	// R2 Bucket (`clip-muse`): stores user-selected favorite SFX MP3 files.
 	"r2_buckets": [

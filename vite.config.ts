@@ -14,6 +14,26 @@ export default defineConfig({
 		tailwindcss(),
 		cloudflare({ config: flueWorkerConfig() }),
 	],
+	// Pre-bundle all Worker-side Flue/Cloudflare dependencies upfront in one pass.
+	// Without this, late discovery during `'use agent'` transforms triggers 3-4 mid-flight
+	// dep-optimizer reloads in `.vite/deps_clip_muse/`, causing transient missing chunk errors.
+	environments: {
+		clip_muse: {
+			optimizeDeps: {
+				include: [
+					'@flue/runtime',
+					'@flue/runtime/internal',
+					'@flue/runtime/routing',
+					'@flue/runtime/cloudflare/internal',
+					'@flue/runtime/cloudflare/workers-ai',
+					'@flue/runtime > @earendil-works/pi-ai/providers/google',
+					'agents',
+					'hono',
+					'valibot',
+				],
+			},
+		},
+	},
 	resolve: {
 		alias: {
 			'@': path.resolve(import.meta.dirname, './src'),
