@@ -4,13 +4,20 @@ import {
 	ChevronUp,
 	Copy,
 	ExternalLink,
+	FileText,
 	Loader2,
+	RotateCcw,
 	Sparkles,
 	Star,
 	Volume2,
+	X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import type { StockIdeaCandidate, TrendSourceLink } from '../shared/types.ts';
+import type {
+	StockIdeaCandidate,
+	TrendSourceLink,
+	VoiceTuningSettings,
+} from '../shared/types.ts';
 
 export interface NicheToolOutput {
 	mode?: string;
@@ -51,6 +58,7 @@ function SingleIdeaCard({
 	index,
 	selectedVoiceId,
 	selectedVoiceName,
+	tuning,
 	onSaved,
 	onAskSfxForIdea,
 }: {
@@ -58,12 +66,19 @@ function SingleIdeaCard({
 	index: number;
 	selectedVoiceId: string;
 	selectedVoiceName?: string;
+	tuning: VoiceTuningSettings;
 	onSaved: () => void;
 	onAskSfxForIdea: (idea: StockIdeaCandidate) => void;
 }) {
+	const defaultScript =
+		idea.voiceGuideScript ||
+		`자, ${idea.title} 촬영을 시작해 볼까? ${idea.propTip} ${idea.cameraMission} ${idea.copySpaceTip}`;
+
+	const [customScript, setCustomScript] = useState(defaultScript);
+	const [showScriptModal, setShowScriptModal] = useState(false);
 	const [ttsLoading, setTtsLoading] = useState(false);
-	// Cache object URLs per voiceId in browser memory too
-	const [ttsUrlByVoice, setTtsUrlByVoice] = useState<Record<string, string>>({});
+	// Cache object URLs per (voiceId + tuning + scriptText) in browser memory
+	const [ttsCacheMap, setTtsCacheMap] = useState<Record<string, string>>({});
 	const [activeAudioUrl, setActiveAudioUrl] = useState<string | null>(null);
 	const [wasCachedFree, setWasCachedFree] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -71,9 +86,11 @@ function SingleIdeaCard({
 	const [showParentPack, setShowParentPack] = useState(false);
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 
+	const localCacheKey = `${selectedVoiceId || 'default'}|${tuning.modelId}|${tuning.stability}|${tuning.style}|${tuning.speed}|${customScript.trim()}`;
+	const currentComboCached = Boolean(ttsCacheMap[localCacheKey]);
+
 	async function handlePlayVoiceGuide() {
-		const voiceKey = selectedVoiceId || 'default';
-		const existingUrl = ttsUrlByVoice[voiceKey];
+		const existingUrl = ttsCacheMap[localCacheKey];
 
 		if (existingUrl) {
 			setActiveAudioUrl(existingUrl);
@@ -94,9 +111,8 @@ function SingleIdeaCard({
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					voiceId: selectedVoiceId || undefined,
-					text:
-						idea.voiceGuideScript ||
-						`${idea.title}! ${idea.propTip} ${idea.cameraMission} ${idea.copySpaceTip}`,
+					text: customScript.trim() || defaultScript,
+					tuning,
 				}),
 			});
 			if (!res.ok) throw new Error('TTS failed');
@@ -106,7 +122,7 @@ function SingleIdeaCard({
 
 			const blob = await res.blob();
 			const url = URL.createObjectURL(blob);
-			setTtsUrlByVoice((prev) => ({ ...prev, [voiceKey]: url }));
+			setTtsCacheMap((prev) => ({ ...prev, [localCacheKey]: url }));
 			setActiveAudioUrl(url);
 			setTimeout(() => {
 				audioRef.current?.play().catch(() => {});
@@ -125,7 +141,7 @@ function SingleIdeaCard({
 			const res = await fetch('/api/ideas', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(idea),
+				body: JSON.stringify({ ...idea, voiceGuideScript: customScript }),
 			});
 			if (res.ok) {
 				setSaved(true);
@@ -135,8 +151,6 @@ function SingleIdeaCard({
 			setSaving(false);
 		}
 	}
-
-	const currentVoiceCached = Boolean(ttsUrlByVoice[selectedVoiceId || 'default']);
 
 	return (
 		<div className="rounded-2xl border border-indigo-500/30 bg-slate-900/95 p-4 shadow-md">
@@ -178,7 +192,7 @@ function SingleIdeaCard({
 				<p className="text-[11px] text-slate-400">💡 인기 비결: {idea.trendReason}</p>
 			</div>
 
-			{/* Action Buttons: Voice Guide Preview + Request 2 SFX */}
+			{/* Action Buttons: Voice Guide Preview + Script Popup + Request 2 SFX */}
 			<div className="mt-3 flex flex-wrap items-center gap-2">
 				<button
 					type="button"
@@ -193,9 +207,18 @@ function SingleIdeaCard({
 					)}
 					{ttsLoading
 						? '목소리 준비 중…'
-						: currentVoiceCached
-							? `🔊 ${selectedVoiceName ? `${selectedVoiceName} 목소리 ` : ''}다시 듣기 (무료)`
-							: `🔊 ${selectedVoiceName ? `${selectedVoiceName} 목소리로 ` : ''}촬영 가이드 듣기`}
+						: currentComboCached
+							? `${selectedVoiceName ? `${selectedVoiceName} 목소리 ` : ''}다시 듣기 (무료)`
+							: `${selectedVoiceName ? `${selectedVoiceName} 목소리로 ` : ''}촬영 가이드 듣기`}
+				</button>
+
+				<button
+					type="button"
+					onClick={() => setShowScriptModal(true)}
+					className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-bold text-slate-200 transition hover:border-sky-400 hover:text-white"
+				>
+					<FileText className="h-3.5 w-3.5 text-sky-300" />
+					대본 보기
 				</button>
 
 				<button
@@ -203,7 +226,8 @@ function SingleIdeaCard({
 					onClick={() => onAskSfxForIdea(idea)}
 					className="inline-flex items-center gap-1.5 rounded-xl border border-violet-400/40 bg-violet-500/20 px-3.5 py-2 text-xs font-bold text-violet-200 transition hover:bg-violet-500/30"
 				>
-					<Sparkles className="h-3.5 w-3.5 text-violet-300" />🎵 어울리는 효과음 2개 만들기
+					<Sparkles className="h-3.5 w-3.5 text-violet-300" />
+					어울리는 효과음 2개 만들기
 				</button>
 
 				{wasCachedFree && (
@@ -215,6 +239,100 @@ function SingleIdeaCard({
 
 			{activeAudioUrl && (
 				<audio ref={audioRef} controls src={activeAudioUrl} className="mt-2.5 h-9 w-full" />
+			)}
+
+			{/* Layer Popup: Voice Guide Script Viewer & Editor */}
+			{showScriptModal && (
+				<div
+					className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+					onClick={() => setShowScriptModal(false)}
+				>
+					<div
+						className="w-full max-w-lg rounded-3xl border border-slate-700 bg-slate-900 p-5 text-xs shadow-2xl"
+						onClick={(e) => e.stopPropagation()}
+					>
+						<div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+							<div>
+								<span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
+									📜 촬영 가이드 대본
+								</span>
+								<h4 className="mt-1.5 text-base font-extrabold text-white">{idea.title}</h4>
+							</div>
+							<button
+								type="button"
+								onClick={() => setShowScriptModal(false)}
+								className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+							>
+								<X className="h-5 w-5" />
+							</button>
+						</div>
+
+						<div className="mt-4 space-y-2">
+							<div className="flex items-center justify-between">
+								<span className="font-bold text-slate-200">
+									{selectedVoiceName ? `🎤 ${selectedVoiceName}` : '선생님'}가 읽어주는 대본
+								</span>
+								<div className="flex items-center gap-2">
+									{customScript !== defaultScript && (
+										<button
+											type="button"
+											onClick={() => setCustomScript(defaultScript)}
+											className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-white"
+										>
+											<RotateCcw className="h-3 w-3" />
+											원래 대본으로
+										</button>
+									)}
+									<SmallCopyButton text={customScript} label="대본 복사" />
+								</div>
+							</div>
+
+							<textarea
+								rows={5}
+								value={customScript}
+								onChange={(e) => setCustomScript(e.target.value)}
+								className="w-full rounded-2xl border border-slate-700 bg-slate-950 p-3.5 text-sm leading-relaxed text-slate-100 focus:border-sky-400 focus:outline-none"
+							/>
+
+							<p className="text-[11px] leading-relaxed text-slate-400">
+								💡 <strong>자연스럽게 읽히는 꿀팁:</strong> 쉬어가고 싶은 곳에 쉼표(<code>,</code>)나
+								말줄임표(<code>...</code>)를 넣고, 숫자는 <code>8초</code> 대신 <code>팔 초</code>처럼
+								한글로 적어주면 진짜 사람처럼 훨씬 자연스럽게 읽어줘요!
+							</p>
+						</div>
+
+						{activeAudioUrl && (
+							<audio controls src={activeAudioUrl} className="mt-3 h-9 w-full" />
+						)}
+
+						<div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+							<button
+								type="button"
+								onClick={handlePlayVoiceGuide}
+								disabled={ttsLoading}
+								className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-sky-500 disabled:opacity-60"
+							>
+								{ttsLoading ? (
+									<Loader2 className="h-3.5 w-3.5 animate-spin" />
+								) : (
+									<Volume2 className="h-3.5 w-3.5" />
+								)}
+								{ttsLoading
+									? '목소리 만드는 중…'
+									: currentComboCached
+										? '이 대본 다시 듣기 (무료)'
+										: '이 대본으로 목소리 듣기'}
+							</button>
+							<button
+								type="button"
+								onClick={() => setShowScriptModal(false)}
+								className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-200 hover:bg-slate-700"
+							>
+								닫기
+							</button>
+						</div>
+					</div>
+				</div>
 			)}
 
 			{/* Public Trend Verification Links (KR & Global Balanced) */}
@@ -281,12 +399,14 @@ export function IdeaCardsList({
 	output,
 	selectedVoiceId,
 	selectedVoiceName,
+	tuning,
 	onIdeaSaved,
 	onAskSfxForIdea,
 }: {
 	output: NicheToolOutput;
 	selectedVoiceId: string;
 	selectedVoiceName?: string;
+	tuning: VoiceTuningSettings;
 	onIdeaSaved: () => void;
 	onAskSfxForIdea: (idea: StockIdeaCandidate) => void;
 }) {
@@ -312,6 +432,7 @@ export function IdeaCardsList({
 						index={idx}
 						selectedVoiceId={selectedVoiceId}
 						selectedVoiceName={selectedVoiceName}
+						tuning={tuning}
 						onSaved={onIdeaSaved}
 						onAskSfxForIdea={onAskSfxForIdea}
 					/>

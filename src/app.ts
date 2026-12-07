@@ -4,11 +4,13 @@ import { ClipMuse } from './agents/clip-muse.ts';
 import { Hello } from './agents/hello.ts';
 import { CURATED_YOUTH_KOREAN_VOICES } from './shared/curated-voices.ts';
 import { type AppBindings, getBindings, resolveChatModel } from './shared/runtime-env.ts';
-import type {
-	SavedIdeaRow,
-	SavedSoundRow,
-	StockIdeaCandidate,
-	VoiceOptionItem,
+import {
+	DEFAULT_VOICE_TUNING,
+	type SavedIdeaRow,
+	type SavedSoundRow,
+	type StockIdeaCandidate,
+	type VoiceOptionItem,
+	type VoiceTuningSettings,
 } from './shared/types.ts';
 
 const app = new Hono<{ Bindings: AppBindings }>();
@@ -253,17 +255,43 @@ app.post('/api/sfx/stream', async (c) => {
 	});
 });
 
-// 5. Child-friendly Shooting Voice Guide TTS with Permanent R2 Hash Cache (0 credits on repeat!)
+// 5. Child-friendly Shooting Voice Guide TTS with Natural Voice Tuning + R2 Hash Cache
 app.post('/api/tts/stream', async (c) => {
 	const b = getBindings(c.env);
-	const body = await c.req.json<{ text: string; voiceId?: string }>();
+	const body = await c.req.json<{
+		text: string;
+		voiceId?: string;
+		tuning?: Partial<VoiceTuningSettings>;
+	}>();
 	const text = (body.text ?? '').trim();
 	if (!text) {
 		return c.json({ error: '읽어줄 대본이 없어요.' }, 400);
 	}
 
-	const voiceId = (body.voiceId ?? '').trim() || b.ELEVENLABS_VOICE_ID || 'uyVNoMrnUku1dZyVEXwD';
-	const hash = await sha256Hex(`tts:v1:${voiceId}:${text}`);
+	const voiceId = (body.voiceId ?? '').trim() || '3TIJuP53f43TXi08ZJE1';
+	const modelId =
+		body.tuning?.modelId === 'eleven_multilingual_v2'
+			? 'eleven_multilingual_v2'
+			: DEFAULT_VOICE_TUNING.modelId;
+	const stability = Math.min(
+		Math.max(Number(body.tuning?.stability ?? DEFAULT_VOICE_TUNING.stability), 0.2),
+		0.9,
+	);
+	const similarityBoost = Math.min(
+		Math.max(Number(body.tuning?.similarityBoost ?? DEFAULT_VOICE_TUNING.similarityBoost), 0.5),
+		1.0,
+	);
+	const style = Math.min(
+		Math.max(Number(body.tuning?.style ?? DEFAULT_VOICE_TUNING.style), 0.0),
+		0.5,
+	);
+	const speed = Math.min(
+		Math.max(Number(body.tuning?.speed ?? DEFAULT_VOICE_TUNING.speed), 0.8),
+		1.2,
+	);
+
+	const tuningKey = `${modelId}:st${stability.toFixed(2)}:sm${similarityBoost.toFixed(2)}:sy${style.toFixed(2)}:sp${speed.toFixed(2)}`;
+	const hash = await sha256Hex(`tts:v2:${voiceId}:${tuningKey}:${text}`);
 	const cacheKey = `cache/tts/${hash}.mp3`;
 
 	// Check R2 cache first -> 0 ElevenLabs credits used on cache HIT!
@@ -284,26 +312,34 @@ app.post('/api/tts/stream', async (c) => {
 		return c.json({ error: '음성 가이드를 위한 ElevenLabs 키가 설정되지 않았어요.' }, 503);
 	}
 
-	const upstream = await fetch(
-		`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`,
-		{
-			method: 'POST',
-			headers: {
-				'xi-api-key': b.ELEVENLABS_API_KEY,
-				'Content-Type': 'application/json',
-			},
-			body: JSON.stringify({
-				text,
-				model_id: 'eleven_multilingual_v2',
-				voice_settings: {
-					stability: 0.55,
-					similarity_boost: 0.78,
-					style: 0.35,
-					use_speaker_boost: true,
+	const requestTts = (targetModel: string) =>
+		fetch(
+			`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`,
+			{
+				method: 'POST',
+				headers: {
+					'xi-api-key': b.ELEVENLABS_API_KEY!,
+					'Content-Type': 'application/json',
 				},
-			}),
-		},
-	);
+				body: JSON.stringify({
+					text,
+					model_id: targetModel,
+					voice_settings: {
+						stability,
+						similarity_boost: similarityBoost,
+						style,
+						speed,
+						use_speaker_boost: true,
+					},
+				}),
+			},
+		);
+
+	let upstream = await requestTts(modelId);
+	// Safe fallback to multilingual_v2 if v3 rejects a specific voice/setting
+	if (!upstream.ok && modelId === 'eleven_v3') {
+		upstream = await requestTts('eleven_multilingual_v2');
+	}
 
 	if (!upstream.ok) {
 		const errText = await upstream.text().catch(() => '');
@@ -318,7 +354,7 @@ app.post('/api/tts/stream', async (c) => {
 	if (b.SFX_BUCKET && audioBytes.byteLength > 0) {
 		await b.SFX_BUCKET.put(cacheKey, audioBytes, {
 			httpMetadata: { contentType: 'audio/mpeg' },
-			customMetadata: { voiceId },
+			customMetadata: { voiceId, tuningKey },
 		});
 	}
 

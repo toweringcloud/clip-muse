@@ -3,7 +3,12 @@ import { Clapperboard, Gift, Loader2, PlusCircle, Send, Sparkles } from 'lucide-
 import { useCallback, useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { StockIdeaCandidate, VoiceOptionItem } from '../shared/types.ts';
+import {
+	DEFAULT_VOICE_TUNING,
+	type StockIdeaCandidate,
+	type VoiceOptionItem,
+	type VoiceTuningSettings,
+} from '../shared/types.ts';
 import { IdeaCardsList, type NicheToolOutput } from './IdeaCards.tsx';
 import { SfxPairCard, type SfxPairToolOutput } from './SfxPairCard.tsx';
 import {
@@ -46,6 +51,7 @@ function ToolPartRenderer({
 	part,
 	selectedVoiceId,
 	selectedVoiceName,
+	tuning,
 	onIdeaSaved,
 	onSoundSaved,
 	onAskSfxForIdea,
@@ -53,6 +59,7 @@ function ToolPartRenderer({
 	part: Extract<FlueConversationPart, { type: 'dynamic-tool' }>;
 	selectedVoiceId: string;
 	selectedVoiceName?: string;
+	tuning: VoiceTuningSettings;
 	onIdeaSaved: () => void;
 	onSoundSaved: () => void;
 	onAskSfxForIdea: (idea: StockIdeaCandidate) => void;
@@ -78,6 +85,7 @@ function ToolPartRenderer({
 				output={(part.output ?? {}) as NicheToolOutput}
 				selectedVoiceId={selectedVoiceId}
 				selectedVoiceName={selectedVoiceName}
+				tuning={tuning}
 				onIdeaSaved={onIdeaSaved}
 				onAskSfxForIdea={onAskSfxForIdea}
 			/>
@@ -113,6 +121,17 @@ export function App() {
 		} catch {
 			return '';
 		}
+	});
+	const [voiceTuning, setVoiceTuning] = useState<VoiceTuningSettings>(() => {
+		try {
+			const raw = localStorage.getItem('clipmuse_voice_tuning');
+			if (raw) {
+				return { ...DEFAULT_VOICE_TUNING, ...(JSON.parse(raw) as Partial<VoiceTuningSettings>) };
+			}
+		} catch {
+			// Ignore parse error
+		}
+		return DEFAULT_VOICE_TUNING;
 	});
 
 	const activeAgentName: 'clip-muse' | 'hello' = tab === 'hello' ? 'hello' : 'clip-muse';
@@ -173,6 +192,15 @@ export function App() {
 		setSelectedVoiceId(nextVoiceId);
 		try {
 			localStorage.setItem('clipmuse_voice_id', nextVoiceId);
+		} catch {
+			// Ignore storage quota errors
+		}
+	}
+
+	function handleChangeTuning(nextTuning: VoiceTuningSettings) {
+		setVoiceTuning(nextTuning);
+		try {
+			localStorage.setItem('clipmuse_voice_tuning', JSON.stringify(nextTuning));
 		} catch {
 			// Ignore storage quota errors
 		}
@@ -306,6 +334,8 @@ export function App() {
 						voices={voices}
 						selectedVoiceId={selectedVoiceId}
 						onChangeVoiceId={handleChangeVoice}
+						tuning={voiceTuning}
+						onChangeTuning={handleChangeTuning}
 					/>
 				)}
 			</div>
@@ -385,6 +415,7 @@ export function App() {
 																	part={part}
 																	selectedVoiceId={selectedVoiceId}
 																	selectedVoiceName={selectedVoiceName}
+																	tuning={voiceTuning}
 																	onIdeaSaved={refreshTreasureBox}
 																	onSoundSaved={refreshTreasureBox}
 																	onAskSfxForIdea={handleAskSfxForIdea}
