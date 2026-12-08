@@ -94,3 +94,13 @@ export function playDownloadChime() {
 		}
 	});
 }
+
+/** Refreshing clean-sweep chime when clearing main playground history (`G5 -> E5 -> C5 -> G5`) */
+export function playClearHistoryChime() {
+	const ctx = getAudioContext();
+	if (!ctx) return;
+	const notes = [783.99, 659.25, 523.25, 783.99];
+	notes.forEach((freq, idx) => {
+		playBellTone(ctx, freq, idx * 0.048, 0.22, 0.095, 'sine');
+	});
+}

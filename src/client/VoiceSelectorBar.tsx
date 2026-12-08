@@ -63,7 +63,7 @@ export function VoiceSelectorBar({
 	tuning: VoiceTuningSettings;
 	onChangeTuning: (next: VoiceTuningSettings) => void;
 }) {
-	const [playingPreview, setPlayingPreview] = useState(false);
+	const [playingMode, setPlayingMode] = useState<'original' | 'tuned' | null>(null);
 	const [loadingPreview, setLoadingPreview] = useState(false);
 	const [previewCache, setPreviewCache] = useState<Record<string, string>>({});
 	const [showTuningModal, setShowTuningModal] = useState(false);
@@ -91,7 +91,25 @@ export function VoiceSelectorBar({
 			audioRef.current.pause();
 			audioRef.current.currentTime = 0;
 		}
-		setPlayingPreview(false);
+		setPlayingMode(null);
+	}
+
+	/** Play the character's original built-in free audio greeting (`previewUrl`, 0 credits) */
+	function handleToggleOriginalSample() {
+		if (!currentVoice?.previewUrl) return;
+
+		if (playingMode === 'original') {
+			stopPreviewAudio();
+			return;
+		}
+
+		stopPreviewAudio();
+		const audio = new Audio(currentVoice.previewUrl);
+		audioRef.current = audio;
+		setPlayingMode('original');
+		audio.onended = () => setPlayingMode(null);
+		audio.onerror = () => setPlayingMode(null);
+		audio.play().catch(() => setPlayingMode(null));
 	}
 
 	function playAudioWithTuningSpeed(url: string) {
@@ -102,20 +120,20 @@ export function VoiceSelectorBar({
 		audio.defaultPlaybackRate = targetRate;
 		audio.playbackRate = targetRate;
 		audioRef.current = audio;
-		setPlayingPreview(true);
+		setPlayingMode('tuned');
 		audio.onloadedmetadata = () => {
 			audio.preservesPitch = true;
 			audio.playbackRate = targetRate;
 		};
-		audio.onended = () => setPlayingPreview(false);
-		audio.onerror = () => setPlayingPreview(false);
-		audio.play().catch(() => setPlayingPreview(false));
+		audio.onended = () => setPlayingMode(null);
+		audio.onerror = () => setPlayingMode(null);
+		audio.play().catch(() => setPlayingMode(null));
 	}
 
 	async function handleToggleTunedPreview() {
 		if (loadingPreview) return;
 
-		if (playingPreview) {
+		if (playingMode === 'tuned') {
 			stopPreviewAudio();
 			return;
 		}
@@ -206,30 +224,29 @@ export function VoiceSelectorBar({
 						)}
 					</select>
 
-					<button
-						type="button"
-						onClick={handleToggleTunedPreview}
-						disabled={loadingPreview}
-						className="inline-flex items-center gap-1 rounded-xl border border-sky-500/30 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-bold text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-60"
-					>
-						{loadingPreview ? (
-							<>
-								<Loader2 className="h-3 w-3 animate-spin" />
-								말투 준비 중…
-							</>
-						) : playingPreview ? (
-							<>
-								<Square className="h-3 w-3 fill-current" />
-								멈추기
-							</>
-						) : (
-							<>
-								<Play className="h-3 w-3 fill-current" />
-								{isPreviewCached ? '튜닝 말투 다시 듣기 (무료)' : '미리 들어보기 (튜닝 반영)'}
-							</>
-						)}
-					</button>
+					{/* 1) Original built-in free voice greeting button (restored!) */}
+					{currentVoice?.previewUrl && (
+						<button
+							type="button"
+							onClick={handleToggleOriginalSample}
+							title="캐릭터의 원래 기본 무료 음원 인사말 듣기"
+							className="inline-flex items-center gap-1 rounded-xl border border-sky-500/30 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-bold text-sky-200 transition hover:bg-sky-500/25"
+						>
+							{playingMode === 'original' ? (
+								<>
+									<Square className="h-3 w-3 fill-current" />
+									멈추기
+								</>
+							) : (
+								<>
+									<Play className="h-3 w-3 fill-current" />
+									기본 인사말 (무료)
+								</>
+							)}
+						</button>
+					)}
 
+					{/* 2) Voice Tuning Modal Trigger */}
 					<button
 						type="button"
 						onClick={() => setShowTuningModal(true)}
@@ -237,6 +254,32 @@ export function VoiceSelectorBar({
 					>
 						<SlidersHorizontal className="h-3.5 w-3.5 text-indigo-300" />
 						말투 튜닝 ({activePresetBadge})
+					</button>
+
+					{/* 3) Live Tuned Korean Voice Preview Button */}
+					<button
+						type="button"
+						onClick={handleToggleTunedPreview}
+						disabled={loadingPreview}
+						title="지금 설정된 말투 튜닝으로 한국어 인사말 들어보기"
+						className="inline-flex items-center gap-1 rounded-xl border border-violet-400/35 bg-violet-500/15 px-2.5 py-1.5 text-[11px] font-bold text-violet-200 transition hover:bg-violet-500/25 disabled:opacity-60"
+					>
+						{loadingPreview ? (
+							<>
+								<Loader2 className="h-3 w-3 animate-spin" />
+								말투 준비 중…
+							</>
+						) : playingMode === 'tuned' ? (
+							<>
+								<Square className="h-3 w-3 fill-current" />
+								멈추기
+							</>
+						) : (
+							<>
+								<Volume2 className="h-3 w-3" />
+								{isPreviewCached ? '튜닝 말투 듣기 (무료)' : '튜닝 말투 듣기'}
+							</>
+						)}
 					</button>
 				</div>
 
@@ -455,7 +498,7 @@ export function VoiceSelectorBar({
 										<Loader2 className="h-3.5 w-3.5 animate-spin" />
 										튜닝 목소리 준비 중…
 									</>
-								) : playingPreview ? (
+								) : playingMode === 'tuned' ? (
 									<>
 										<Square className="h-3.5 w-3.5 fill-current" />
 										미리듣기 멈추기

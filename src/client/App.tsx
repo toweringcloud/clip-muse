@@ -1,5 +1,14 @@
 import { type FlueConversationPart, useFlueAgent } from '@flue/react';
-import { Clapperboard, Gift, ImagePlus, Loader2, PlusCircle, Send, Sparkles } from 'lucide-react';
+import {
+	Clapperboard,
+	Gift,
+	ImagePlus,
+	Loader2,
+	PlusCircle,
+	Send,
+	Sparkles,
+	Trash2,
+} from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -18,7 +27,7 @@ import {
 	type SavedSoundItem,
 	TreasureBoxPanel,
 } from './TreasureBoxPanel.tsx';
-import { playRecallToStageChime } from './ui-chime.ts';
+import { playClearHistoryChime, playRecallToStageChime } from './ui-chime.ts';
 import { VoiceRecorderButton } from './VoiceRecorderButton.tsx';
 import { VoiceSelectorBar } from './VoiceSelectorBar.tsx';
 
@@ -120,9 +129,21 @@ function ToolPartRenderer({
 
 export function App() {
 	const [tab, setTab] = useState<ViewTab>('clip-muse');
-	const [sessionMap, setSessionMap] = useState<Record<'clip-muse' | 'hello', string>>({
-		'clip-muse': 'studio-1',
-		hello: 'hello-1',
+	const [sessionMap, setSessionMap] = useState<Record<'clip-muse' | 'hello', string>>(() => {
+		const fallback = { 'clip-muse': 'studio-1', hello: 'hello-1' };
+		try {
+			const raw = localStorage.getItem('clipmuse_session_map');
+			if (raw) {
+				const parsed = JSON.parse(raw) as Partial<Record<'clip-muse' | 'hello', string>>;
+				return {
+					'clip-muse': parsed['clip-muse'] || fallback['clip-muse'],
+					hello: parsed.hello || fallback.hello,
+				};
+			}
+		} catch {
+			// Ignore storage read error
+		}
+		return fallback;
 	});
 	const [input, setInput] = useState('');
 	const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
@@ -338,12 +359,36 @@ export function App() {
 		}
 	}
 
-	function handleNewSession() {
+	function resetActiveSession(withClearChime = false) {
+		if (withClearChime) {
+			playClearHistoryChime();
+		}
 		const nextId = `${activeAgentName}-${Date.now().toString(36)}`;
-		setSessionMap((prev) => ({ ...prev, [activeAgentName]: nextId }));
+		setSessionMap((prev) => {
+			const nextMap = { ...prev, [activeAgentName]: nextId };
+			try {
+				localStorage.setItem('clipmuse_session_map', JSON.stringify(nextMap));
+			} catch {
+				// Ignore storage quota errors
+			}
+			return nextMap;
+		});
 		setStagedIdea(null);
+		setLastFocusedIdeaTitle('');
 		setVoiceNotice(null);
+		setInput('');
 	}
+
+	function handleNewSession() {
+		resetActiveSession(false);
+	}
+
+	function handleClearPlaygroundHistory() {
+		resetActiveSession(true);
+	}
+
+	const visibleMessages = agent.messages.filter((m) => m.role !== 'system');
+	const hasPlaygroundHistory = visibleMessages.length > 0 || Boolean(stagedIdea);
 
 	const totalTreasures = savedIdeas.length + savedSounds.length;
 	const selectedVoiceName = voices.find((v) => v.voiceId === selectedVoiceId)?.name;
@@ -417,14 +462,29 @@ export function App() {
 						</div>
 
 						{tab !== 'treasure' && (
-							<button
-								type="button"
-								onClick={handleNewSession}
-								title="새로운 이야기 시작하기"
-								className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-300 transition hover:border-slate-700 hover:text-white"
-							>
-								<PlusCircle className="h-3.5 w-3.5" />새 대화
-							</button>
+							<>
+								<button
+									type="button"
+									onClick={handleNewSession}
+									title="새로운 이야기 시작하기"
+									className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-300 transition hover:border-slate-700 hover:text-white"
+								>
+									<PlusCircle className="h-3.5 w-3.5" />새 대화
+								</button>
+
+								{hasPlaygroundHistory && (
+									<button
+										type="button"
+										disabled={isBusy}
+										onClick={handleClearPlaygroundHistory}
+										title="메인 놀이터 대화 히스토리 모두 비우기"
+										className="inline-flex items-center gap-1.5 rounded-2xl border border-rose-500/30 bg-rose-950/30 px-3 py-2 text-xs font-bold text-rose-200 transition hover:border-rose-400 hover:bg-rose-500/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+									>
+										<Trash2 className="h-3.5 w-3.5" />
+										히스토리 비우기
+									</button>
+								)}
+							</>
 						)}
 					</div>
 				</header>
@@ -459,6 +519,26 @@ export function App() {
 				) : (
 					<>
 						<div className="space-y-4 overflow-y-auto pr-1">
+							{/* Main Playground History Header & Clear Action */}
+							{hasPlaygroundHistory && (
+								<div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800/90 bg-slate-950/70 px-3.5 py-2 text-xs">
+									<span className="text-slate-400">
+										💬 지금 놀이터 대화 기록 ({visibleMessages.length}개) ·{' '}
+										<span className="text-slate-500">보물함에 담은 아이디어와 소리는 그대로 안전해요!</span>
+									</span>
+									<button
+										type="button"
+										disabled={isBusy}
+										onClick={handleClearPlaygroundHistory}
+										title="메인 놀이터의 대화 히스토리를 깨끗하게 비우기"
+										className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-200 transition hover:border-rose-400 hover:bg-rose-500/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+									>
+										<Trash2 className="h-3.5 w-3.5" />
+										히스토리 비우기
+									</button>
+								</div>
+							)}
+
 							{/* Recalled Idea Stage on Main Playground */}
 							{tab === 'clip-muse' && stagedIdea && (
 								<div className="mb-2">
