@@ -7,7 +7,7 @@ import type {
 	VoiceTuningSettings,
 } from '../shared/types.ts';
 import { SingleIdeaCard } from './IdeaCards.tsx';
-import { playSoundSavedChime } from './ui-chime.ts';
+import { playDownloadChime, playSoundSavedChime } from './ui-chime.ts';
 
 export interface SavedIdeaItem {
 	id: string;
@@ -182,6 +182,7 @@ export function TreasureBoxPanel({
 									<a
 										href={snd.audioUrl}
 										download={`${snd.label}.mp3`}
+										onClick={() => playDownloadChime()}
 										className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-500"
 									>
 										<Download className="h-3.5 w-3.5" />

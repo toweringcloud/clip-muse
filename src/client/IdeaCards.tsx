@@ -30,7 +30,12 @@ import type {
 	VoiceTuningSettings,
 } from '../shared/types.ts';
 import type { SavedIdeaItem, SavedSoundItem } from './TreasureBoxPanel.tsx';
-import { playIdeaSavedChime, playSoundSavedChime } from './ui-chime.ts';
+import {
+	playDownloadChime,
+	playFoldAwayChime,
+	playIdeaSavedChime,
+	playSoundSavedChime,
+} from './ui-chime.ts';
 
 export interface NicheToolOutput {
 	mode?: string;
@@ -136,8 +141,17 @@ export function SingleIdeaCard({
 	const linkedSounds = savedSounds.filter((snd) => isSoundLinkedToIdea(snd, idea.title));
 	const unlinkedOrOtherSounds = savedSounds.filter((snd) => !isSoundLinkedToIdea(snd, idea.title));
 
-	const localCacheKey = `${selectedVoiceId || 'default'}|${tuning.modelId}|${tuning.stability}|${tuning.style}|${tuning.speed}|${customScript.trim()}`;
+	const speedKey = tuning.modelId === 'eleven_v3' ? 'client-rate' : tuning.speed.toFixed(2);
+	const localCacheKey = `${selectedVoiceId || 'default'}|${tuning.modelId}|${tuning.stability}|${tuning.style}|${speedKey}|${customScript.trim()}`;
 	const currentComboCached = Boolean(ttsCacheMap[localCacheKey]);
+
+	function applyAudioTuningRate(el: HTMLAudioElement | null) {
+		if (!el) return;
+		const rate = tuning.modelId === 'eleven_v3' ? tuning.speed : 1.0;
+		el.preservesPitch = true;
+		el.defaultPlaybackRate = rate;
+		el.playbackRate = rate;
+	}
 
 	async function handlePlayVoiceGuide() {
 		const existingUrl = ttsCacheMap[localCacheKey];
@@ -147,6 +161,7 @@ export function SingleIdeaCard({
 			setWasCachedFree(true);
 			setTimeout(() => {
 				if (audioRef.current) {
+					applyAudioTuningRate(audioRef.current);
 					audioRef.current.currentTime = 0;
 					audioRef.current.play().catch(() => {});
 				}
@@ -175,6 +190,7 @@ export function SingleIdeaCard({
 			setTtsCacheMap((prev) => ({ ...prev, [localCacheKey]: url }));
 			setActiveAudioUrl(url);
 			setTimeout(() => {
+				applyAudioTuningRate(audioRef.current);
 				audioRef.current?.play().catch(() => {});
 			}, 60);
 		} catch {
@@ -313,7 +329,10 @@ export function SingleIdeaCard({
 					{mode === 'stage' && onDismissStage && (
 						<button
 							type="button"
-							onClick={onDismissStage}
+							onClick={() => {
+								playFoldAwayChime();
+								onDismissStage();
+							}}
 							className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white"
 						>
 							<X className="h-3.5 w-3.5" />
@@ -432,7 +451,14 @@ export function SingleIdeaCard({
 			</div>
 
 			{activeAudioUrl && (
-				<audio ref={audioRef} controls src={activeAudioUrl} className="mt-2.5 h-9 w-full" />
+				<audio
+					ref={audioRef}
+					controls
+					src={activeAudioUrl}
+					onLoadedMetadata={(e) => applyAudioTuningRate(e.currentTarget)}
+					onPlay={(e) => applyAudioTuningRate(e.currentTarget)}
+					className="mt-2.5 h-9 w-full"
+				/>
 			)}
 
 			{/* Linked Favorite Sounds Section — Bridges Ideas & Sound Box directly! */}
@@ -482,6 +508,7 @@ export function SingleIdeaCard({
 											<a
 												href={snd.audioUrl}
 												download={`${snd.label}.mp3`}
+												onClick={() => playDownloadChime()}
 												className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-indigo-500"
 											>
 												<Download className="h-3 w-3" />
@@ -569,7 +596,13 @@ export function SingleIdeaCard({
 							</div>
 
 							{activeAudioUrl && (
-								<audio controls src={activeAudioUrl} className="mt-3 h-9 w-full" />
+								<audio
+									controls
+									src={activeAudioUrl}
+									onLoadedMetadata={(e) => applyAudioTuningRate(e.currentTarget)}
+									onPlay={(e) => applyAudioTuningRate(e.currentTarget)}
+									className="mt-3 h-9 w-full"
+								/>
 							)}
 
 							<div className="mt-4 flex flex-wrap items-center justify-end gap-2">
@@ -592,7 +625,10 @@ export function SingleIdeaCard({
 								</button>
 								<button
 									type="button"
-									onClick={() => setShowScriptModal(false)}
+									onClick={() => {
+										playFoldAwayChime();
+										setShowScriptModal(false);
+									}}
 									className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-200 hover:bg-slate-700"
 								>
 									닫기
@@ -631,7 +667,10 @@ export function SingleIdeaCard({
 				<div className="mt-3 border-t border-slate-800 pt-2">
 					<button
 						type="button"
-						onClick={() => setShowParentPack((v) => !v)}
+						onClick={() => {
+							if (showParentPack) playFoldAwayChime();
+							setShowParentPack((v) => !v);
+						}}
 						className="flex w-full items-center justify-between text-left text-xs font-semibold text-slate-400 hover:text-slate-200"
 					>
 						<span>👨‍👩‍👧 엄마 아빠용 업로드 제목 &amp; 검색어 꾸러미 보기</span>
@@ -808,7 +847,10 @@ export function IdeaCardsList({
 
 							<button
 								type="button"
-								onClick={() => setViewAll((v) => !v)}
+								onClick={() => {
+									if (viewAll) playFoldAwayChime();
+									setViewAll((v) => !v);
+								}}
 								className="inline-flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:border-slate-700 hover:text-white"
 							>
 								<LayoutGrid className="h-3.5 w-3.5" />

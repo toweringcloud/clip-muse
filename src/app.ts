@@ -310,8 +310,20 @@ app.post('/api/tts/stream', async (c) => {
 		1.2,
 	);
 
-	const tuningKey = `${modelId}:st${stability.toFixed(2)}:sm${similarityBoost.toFixed(2)}:sy${style.toFixed(2)}:sp${speed.toFixed(2)}`;
-	const hash = await sha256Hex(`tts:v2:${voiceId}:${tuningKey}:${text}`);
+	const tuningSpeedPart = modelId === 'eleven_v3' ? 'sp-client' : `sp${speed.toFixed(2)}`;
+	const v3ToneCue =
+		modelId === 'eleven_v3'
+			? style >= 0.22 || stability <= 0.35
+				? '[excited] '
+				: stability >= 0.56 && style <= 0.1
+					? '[calm] '
+					: ''
+			: '';
+	const effectiveText =
+		v3ToneCue && !text.startsWith('[') ? `${v3ToneCue}${text}` : text;
+
+	const tuningKey = `${modelId}:st${stability.toFixed(2)}:sm${similarityBoost.toFixed(2)}:sy${style.toFixed(2)}:${tuningSpeedPart}`;
+	const hash = await sha256Hex(`tts:v3:${voiceId}:${tuningKey}:${effectiveText}`);
 	const cacheKey = `cache/tts/${hash}.mp3`;
 
 	// Check R2 cache first -> 0 ElevenLabs credits used on cache HIT!
@@ -342,7 +354,7 @@ app.post('/api/tts/stream', async (c) => {
 					'Content-Type': 'application/json',
 				},
 				body: JSON.stringify({
-					text,
+					text: targetModel === 'eleven_v3' ? effectiveText : text,
 					model_id: targetModel,
 					voice_settings: {
 						stability,

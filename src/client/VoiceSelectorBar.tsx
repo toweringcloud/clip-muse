@@ -1,4 +1,4 @@
-import { Play, RotateCcw, SlidersHorizontal, Square, Volume2, X } from 'lucide-react';
+import { Loader2, Play, RotateCcw, SlidersHorizontal, Square, Volume2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -6,6 +6,7 @@ import {
 	type VoiceOptionItem,
 	type VoiceTuningSettings,
 } from '../shared/types.ts';
+import { playFoldAwayChime } from './ui-chime.ts';
 
 const PRESETS: Record<
 	'natural' | 'lively' | 'calm',
@@ -63,6 +64,8 @@ export function VoiceSelectorBar({
 	onChangeTuning: (next: VoiceTuningSettings) => void;
 }) {
 	const [playingPreview, setPlayingPreview] = useState(false);
+	const [loadingPreview, setLoadingPreview] = useState(false);
+	const [previewCache, setPreviewCache] = useState<Record<string, string>>({});
 	const [showTuningModal, setShowTuningModal] = useState(false);
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -79,26 +82,82 @@ export function VoiceSelectorBar({
 	// Higher liveliness = lower stability = less robotic monotone!
 	const livelinessPct = Math.round((1 - tuning.stability) * 100);
 
-	function handleToggleSample() {
-		if (!currentVoice?.previewUrl) return;
+	const previewSpeedKey = tuning.modelId === 'eleven_v3' ? 'client-rate' : tuning.speed.toFixed(2);
+	const previewCacheKey = `${currentVoice.voiceId}|${tuning.modelId}|${tuning.stability.toFixed(2)}|${tuning.style.toFixed(2)}|${previewSpeedKey}`;
+	const isPreviewCached = Boolean(previewCache[previewCacheKey]);
 
-		if (playingPreview && audioRef.current) {
-			audioRef.current.pause();
-			audioRef.current.currentTime = 0;
-			setPlayingPreview(false);
-			return;
-		}
-
+	function stopPreviewAudio() {
 		if (audioRef.current) {
 			audioRef.current.pause();
+			audioRef.current.currentTime = 0;
 		}
+		setPlayingPreview(false);
+	}
 
-		const audio = new Audio(currentVoice.previewUrl);
+	function playAudioWithTuningSpeed(url: string) {
+		stopPreviewAudio();
+		const audio = new Audio(url);
+		const targetRate = tuning.modelId === 'eleven_v3' ? tuning.speed : 1.0;
+		audio.preservesPitch = true;
+		audio.defaultPlaybackRate = targetRate;
+		audio.playbackRate = targetRate;
 		audioRef.current = audio;
 		setPlayingPreview(true);
+		audio.onloadedmetadata = () => {
+			audio.preservesPitch = true;
+			audio.playbackRate = targetRate;
+		};
 		audio.onended = () => setPlayingPreview(false);
 		audio.onerror = () => setPlayingPreview(false);
 		audio.play().catch(() => setPlayingPreview(false));
+	}
+
+	async function handleToggleTunedPreview() {
+		if (loadingPreview) return;
+
+		if (playingPreview) {
+			stopPreviewAudio();
+			return;
+		}
+
+		const cachedUrl = previewCache[previewCacheKey];
+		if (cachedUrl) {
+			playAudioWithTuningSpeed(cachedUrl);
+			return;
+		}
+
+		setLoadingPreview(true);
+		try {
+			const sampleKo = `안녕! 나는 오늘 촬영을 도와줄 ${currentVoice.name} 선생님이야! 카메라를 천천히 움직여서 멋지게 찍어볼까?`;
+			const res = await fetch('/api/tts/stream', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					voiceId: currentVoice.voiceId,
+					text: sampleKo,
+					tuning,
+				}),
+			});
+
+			if (!res.ok) {
+				// Graceful fallback to static previewUrl if API key is missing
+				if (currentVoice.previewUrl) {
+					playAudioWithTuningSpeed(currentVoice.previewUrl);
+				}
+				return;
+			}
+
+			const blob = await res.blob();
+			const url = URL.createObjectURL(blob);
+			setPreviewCache((prev) => ({ ...prev, [previewCacheKey]: url }));
+			playAudioWithTuningSpeed(url);
+		} catch {
+			if (currentVoice.previewUrl) {
+				playAudioWithTuningSpeed(currentVoice.previewUrl);
+			}
+		} finally {
+			setLoadingPreview(false);
+		}
 	}
 
 	const activePresetBadge =
@@ -122,10 +181,7 @@ export function VoiceSelectorBar({
 					<select
 						value={selectedVoiceId}
 						onChange={(e) => {
-							if (audioRef.current) {
-								audioRef.current.pause();
-								setPlayingPreview(false);
-							}
+							stopPreviewAudio();
 							onChangeVoiceId(e.target.value);
 						}}
 						className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-100 focus:border-sky-400 focus:outline-none"
@@ -150,25 +206,29 @@ export function VoiceSelectorBar({
 						)}
 					</select>
 
-					{currentVoice?.previewUrl && (
-						<button
-							type="button"
-							onClick={handleToggleSample}
-							className="inline-flex items-center gap-1 rounded-xl border border-sky-500/30 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-bold text-sky-200 transition hover:bg-sky-500/25"
-						>
-							{playingPreview ? (
-								<>
-									<Square className="h-3 w-3 fill-current" />
-									멈추기
-								</>
-							) : (
-								<>
-									<Play className="h-3 w-3 fill-current" />
-									미리 들어보기 (무료)
-								</>
-							)}
-						</button>
-					)}
+					<button
+						type="button"
+						onClick={handleToggleTunedPreview}
+						disabled={loadingPreview}
+						className="inline-flex items-center gap-1 rounded-xl border border-sky-500/30 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-bold text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-60"
+					>
+						{loadingPreview ? (
+							<>
+								<Loader2 className="h-3 w-3 animate-spin" />
+								말투 준비 중…
+							</>
+						) : playingPreview ? (
+							<>
+								<Square className="h-3 w-3 fill-current" />
+								멈추기
+							</>
+						) : (
+							<>
+								<Play className="h-3 w-3 fill-current" />
+								{isPreviewCached ? '튜닝 말투 다시 듣기 (무료)' : '미리 들어보기 (튜닝 반영)'}
+							</>
+						)}
+					</button>
 
 					<button
 						type="button"
@@ -207,11 +267,22 @@ export function VoiceSelectorBar({
 							</div>
 							<button
 								type="button"
-								onClick={() => setShowTuningModal(false)}
+								onClick={() => {
+									playFoldAwayChime();
+									setShowTuningModal(false);
+								}}
 								className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
 							>
 								<X className="h-5 w-5" />
 							</button>
+						</div>
+
+						{/* How-to-use guide box inside Tuning Modal */}
+						<div className="mt-3 rounded-2xl border border-indigo-500/25 bg-indigo-950/30 px-3.5 py-2.5 text-[11px] leading-relaxed text-indigo-200">
+							💡 <strong>말투 튜닝 활용법:</strong> 프리셋이나 슬라이더를 바꾼 뒤 아래{' '}
+							<strong>[🔊 바꾼 말투로 미리 들어보기]</strong>를 눌러 목소리 변화를 바로 확인해 보세요!
+							마음에 드는 말투를 고르면 모든 콘티 카드의 <strong>[촬영 가이드 듣기]</strong>에도 똑같이
+							적용돼요.
 						</div>
 
 						{/* 3 Quick Presets */}
@@ -372,10 +443,39 @@ export function VoiceSelectorBar({
 							</div>
 						</div>
 
-						<div className="mt-4 flex justify-end">
+						<div className="mt-4 flex flex-wrap items-center justify-between gap-2">
 							<button
 								type="button"
-								onClick={() => setShowTuningModal(false)}
+								onClick={handleToggleTunedPreview}
+								disabled={loadingPreview}
+								className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/20 px-4 py-2.5 text-xs font-bold text-sky-200 transition hover:bg-sky-500/30 disabled:opacity-60"
+							>
+								{loadingPreview ? (
+									<>
+										<Loader2 className="h-3.5 w-3.5 animate-spin" />
+										튜닝 목소리 준비 중…
+									</>
+								) : playingPreview ? (
+									<>
+										<Square className="h-3.5 w-3.5 fill-current" />
+										미리듣기 멈추기
+									</>
+								) : (
+									<>
+										<Volume2 className="h-3.5 w-3.5 text-sky-300" />
+										{isPreviewCached
+											? `${currentVoice.name} 튜닝 말투 다시 듣기 (무료)`
+											: `${currentVoice.name} 바꾼 말투로 미리 들어보기`}
+									</>
+								)}
+							</button>
+
+							<button
+								type="button"
+								onClick={() => {
+									playFoldAwayChime();
+									setShowTuningModal(false);
+								}}
 								className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-500"
 							>
 								이 말투로 적용하기

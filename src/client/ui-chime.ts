@@ -71,3 +71,26 @@ export function playRecallToStageChime() {
 		playBellTone(ctx, freq, idx * 0.06, 0.28, 0.1, 'triangle');
 	});
 }
+
+/** Cozy descending chime when folding/dismissing a card (`E5 -> C5 -> G4`) — audio mirror of recall! */
+export function playFoldAwayChime() {
+	const ctx = getAudioContext();
+	if (!ctx) return;
+	const notes = [659.25, 523.25, 392.0];
+	notes.forEach((freq, idx) => {
+		playBellTone(ctx, freq, idx * 0.055, 0.24, 0.1, 'triangle');
+	});
+}
+
+/** Crisp drop-and-sparkle chime when downloading an audio file (`A5 -> E5 -> A5 -> C#6`) */
+export function playDownloadChime() {
+	const ctx = getAudioContext();
+	if (!ctx) return;
+	const notes = [880.0, 659.25, 880.0, 1108.73];
+	notes.forEach((freq, idx) => {
+		playBellTone(ctx, freq, idx * 0.055, 0.25, 0.11, 'sine');
+		if (idx === notes.length - 1) {
+			playBellTone(ctx, freq * 2, idx * 0.055, 0.2, 0.03, 'triangle');
+		}
+	});
+}
