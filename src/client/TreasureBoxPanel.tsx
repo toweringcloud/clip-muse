@@ -2,6 +2,7 @@ import { Download, Music, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type {
 	StockIdeaCandidate,
+	StoryboardFrame,
 	TrendSourceLink,
 	VoiceTuningSettings,
 } from '../shared/types.ts';
@@ -11,10 +12,13 @@ import { playSoundSavedChime } from './ui-chime.ts';
 export interface SavedIdeaItem {
 	id: string;
 	title: string;
+	conceptBadge?: string;
 	summary: string;
 	propTip: string;
 	cameraMission: string;
 	copySpaceTip: string;
+	storyboardFrames?: StoryboardFrame[];
+	propImageUrls?: string[];
 	voiceGuideScript: string;
 	trendReason: string;
 	sources: TrendSourceLink[];
@@ -119,10 +123,13 @@ export function TreasureBoxPanel({
 							const candidate: StockIdeaCandidate = {
 								id: item.id,
 								title: item.title,
+								conceptBadge: item.conceptBadge,
 								summary: item.summary,
 								propTip: item.propTip,
 								cameraMission: item.cameraMission,
 								copySpaceTip: item.copySpaceTip,
+								storyboardFrames: item.storyboardFrames,
+								propImageUrls: item.propImageUrls,
 								voiceGuideScript: item.voiceGuideScript,
 								trendReason: item.trendReason,
 								sources: item.sources ?? [],

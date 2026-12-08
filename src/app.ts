@@ -9,6 +9,7 @@ import {
 	type SavedIdeaRow,
 	type SavedSoundRow,
 	type StockIdeaCandidate,
+	type StoryboardFrame,
 	type VoiceOptionItem,
 	type VoiceTuningSettings,
 } from './shared/types.ts';
@@ -40,6 +41,7 @@ async function ensureTables(db: D1Database | undefined) {
 			voice_guide_script TEXT NOT NULL,
 			trend_reason TEXT NOT NULL,
 			sources_json TEXT NOT NULL DEFAULT '[]',
+			extra_json TEXT NOT NULL DEFAULT '{}',
 			kr_title TEXT NOT NULL DEFAULT '',
 			kr_tags TEXT NOT NULL DEFAULT '',
 			en_title TEXT NOT NULL DEFAULT '',
@@ -57,9 +59,13 @@ async function ensureTables(db: D1Database | undefined) {
 			created_at TEXT NOT NULL
 		)`),
 	]);
-	// Ensure existing local/remote tables created before v2 have `idea_title`
+	// Ensure existing local/remote tables created before v2/v3 have new columns
 	await db
 		.prepare(`ALTER TABLE saved_sounds ADD COLUMN idea_title TEXT NOT NULL DEFAULT ''`)
+		.run()
+		.catch(() => {});
+	await db
+		.prepare(`ALTER TABLE saved_ideas ADD COLUMN extra_json TEXT NOT NULL DEFAULT '{}'`)
 		.run()
 		.catch(() => {});
 	schemaInitialized = true;
@@ -549,7 +555,72 @@ app.delete('/api/sounds/:id', async (c) => {
 	return c.json({ ok: true });
 });
 
-// 7. Save & List Chosen Stock Ideas (with Deduplication by Title/ID)
+// 7. Upload 1~3 Compressed Prop Photos (<= 1MB each) to Cloudflare R2 (`clip-muse`)
+app.post('/api/props/upload', async (c) => {
+	const b = getBindings(c.env);
+	if (!b.SFX_BUCKET) {
+		return c.json({ error: '사진 보관함이 아직 연결되지 않았어요.' }, 503);
+	}
+
+	const formData = await c.req.formData();
+	const files = formData
+		.getAll('photos')
+		.filter((item): item is File => item instanceof File && item.size > 0);
+
+	if (files.length === 0 || files.length > 3) {
+		return c.json({ error: '소품 사진은 1장부터 3장까지 올릴 수 있어요!' }, 400);
+	}
+
+	const MAX_ONE_MB = 1024 * 1024;
+	for (const file of files) {
+		if (file.size > MAX_ONE_MB) {
+			return c.json(
+				{ error: `${file.name} 파일이 1MB보다 커요! 자동으로 줄여서 다시 보내주세요.` },
+				413,
+			);
+		}
+	}
+
+	const batchId = `batch_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+	const imageUrls: string[] = [];
+
+	for (let i = 0; i < files.length; i++) {
+		const file = files[i];
+		const r2Key = `props/${batchId}/${i}.jpg`;
+		const bytes = await file.arrayBuffer();
+		await b.SFX_BUCKET.put(r2Key, bytes, {
+			httpMetadata: { contentType: file.type || 'image/jpeg' },
+			customMetadata: { originalName: file.name, index: String(i) },
+		});
+		imageUrls.push(`/api/props/${batchId}/${i}`);
+	}
+
+	return c.json({
+		uploaded: true,
+		batchId,
+		count: files.length,
+		imageUrls,
+	});
+});
+
+app.get('/api/props/:batchId/:index', async (c) => {
+	const b = getBindings(c.env);
+	if (!b.SFX_BUCKET) return c.notFound();
+
+	const batchId = c.req.param('batchId').replace(/[^a-zA-Z0-9_-]/g, '');
+	const index = c.req.param('index').replace(/[^0-9]/g, '');
+	const obj = await b.SFX_BUCKET.get(`props/${batchId}/${index}.jpg`);
+	if (!obj) return c.notFound();
+
+	return new Response(obj.body, {
+		headers: {
+			'Content-Type': obj.httpMetadata?.contentType || 'image/jpeg',
+			'Cache-Control': 'public, max-age=604800, immutable',
+		},
+	});
+});
+
+// 8. Save & List Chosen Stock Ideas (with Deduplication by Title/ID)
 app.post('/api/ideas', async (c) => {
 	const b = getBindings(c.env);
 	if (!b.DB) {
@@ -559,6 +630,11 @@ app.post('/api/ideas', async (c) => {
 
 	const idea = await c.req.json<Partial<StockIdeaCandidate>>();
 	const cleanTitle = (idea.title ?? '오늘의 촬영 아이디어').trim();
+	const extraJson = JSON.stringify({
+		conceptBadge: idea.conceptBadge,
+		storyboardFrames: idea.storyboardFrames ?? [],
+		propImageUrls: idea.propImageUrls ?? [],
+	});
 
 	const existing = await b.DB.prepare(
 		`SELECT id, created_at FROM saved_ideas
@@ -569,11 +645,11 @@ app.post('/api/ideas', async (c) => {
 		.first<{ id: string; created_at: string }>();
 
 	if (existing) {
-		if (idea.voiceGuideScript) {
-			await b.DB.prepare(`UPDATE saved_ideas SET voice_guide_script = ?1 WHERE id = ?2`)
-				.bind(idea.voiceGuideScript, existing.id)
-				.run();
-		}
+		await b.DB.prepare(
+			`UPDATE saved_ideas SET voice_guide_script = COALESCE(?1, voice_guide_script), extra_json = ?2 WHERE id = ?3`,
+		)
+			.bind(idea.voiceGuideScript ?? null, extraJson, existing.id)
+			.run();
 		return c.json({
 			saved: true,
 			alreadySaved: true,
@@ -587,8 +663,8 @@ app.post('/api/ideas', async (c) => {
 
 	await b.DB.prepare(
 		`INSERT INTO saved_ideas
-		 (id, title, summary, prop_tip, camera_mission, copy_space_tip, voice_guide_script, trend_reason, sources_json, kr_title, kr_tags, en_title, en_tags, created_at)
-		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`,
+		 (id, title, summary, prop_tip, camera_mission, copy_space_tip, voice_guide_script, trend_reason, sources_json, extra_json, kr_title, kr_tags, en_title, en_tags, created_at)
+		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`,
 	)
 		.bind(
 			id,
@@ -600,6 +676,7 @@ app.post('/api/ideas', async (c) => {
 			idea.voiceGuideScript ?? '',
 			idea.trendReason ?? '',
 			JSON.stringify(idea.sources ?? []),
+			extraJson,
 			idea.krTitle ?? '',
 			idea.krTags ?? '',
 			idea.enTitle ?? '',
@@ -621,22 +698,37 @@ app.get('/api/ideas', async (c) => {
 	).all<SavedIdeaRow>();
 
 	return c.json({
-		items: (results ?? []).map((row) => ({
-			id: row.id,
-			title: row.title,
-			summary: row.summary,
-			propTip: row.prop_tip,
-			cameraMission: row.camera_mission,
-			copySpaceTip: row.copy_space_tip,
-			voiceGuideScript: row.voice_guide_script,
-			trendReason: row.trend_reason,
-			sources: JSON.parse(row.sources_json || '[]'),
-			krTitle: row.kr_title,
-			krTags: row.kr_tags,
-			enTitle: row.en_title,
-			enTags: row.en_tags,
-			createdAt: row.created_at,
-		})),
+		items: (results ?? []).map((row) => {
+			let extra: {
+				conceptBadge?: string;
+				storyboardFrames?: StoryboardFrame[];
+				propImageUrls?: string[];
+			} = {};
+			try {
+				extra = JSON.parse(row.extra_json || '{}');
+			} catch {
+				// Ignore legacy parse errors
+			}
+			return {
+				id: row.id,
+				conceptBadge: extra.conceptBadge,
+				title: row.title,
+				summary: row.summary,
+				propTip: row.prop_tip,
+				cameraMission: row.camera_mission,
+				copySpaceTip: row.copy_space_tip,
+				storyboardFrames: extra.storyboardFrames ?? [],
+				propImageUrls: extra.propImageUrls ?? [],
+				voiceGuideScript: row.voice_guide_script,
+				trendReason: row.trend_reason,
+				sources: JSON.parse(row.sources_json || '[]'),
+				krTitle: row.kr_title,
+				krTags: row.kr_tags,
+				enTitle: row.en_title,
+				enTags: row.en_tags,
+				createdAt: row.created_at,
+			};
+		}),
 	});
 });
 

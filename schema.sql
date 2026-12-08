@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS saved_ideas (
   voice_guide_script TEXT NOT NULL,
   trend_reason TEXT NOT NULL,
   sources_json TEXT NOT NULL DEFAULT '[]',
+  extra_json TEXT NOT NULL DEFAULT '{}',
   kr_title TEXT NOT NULL DEFAULT '',
   kr_tags TEXT NOT NULL DEFAULT '',
   en_title TEXT NOT NULL DEFAULT '',

@@ -1,12 +1,16 @@
 import {
 	Check,
 	ChevronDown,
+	ChevronLeft,
+	ChevronRight,
 	ChevronUp,
 	Clapperboard,
 	Copy,
 	Download,
 	ExternalLink,
 	FileText,
+	Film,
+	LayoutGrid,
 	Link2,
 	Loader2,
 	Music,
@@ -31,6 +35,8 @@ import { playIdeaSavedChime, playSoundSavedChime } from './ui-chime.ts';
 export interface NicheToolOutput {
 	mode?: string;
 	analyzedMaterials?: string;
+	propImageUrls?: string[];
+	propObservationKo?: string;
 	copyrightSafety?: {
 		safe: boolean;
 		detectedTerms?: string[];
@@ -225,10 +231,10 @@ export function SingleIdeaCard({
 
 	const badgeText =
 		mode === 'stage'
-			? '📌 보물함에서 꺼내온 촬영 카드'
+			? `📌 보물함에서 꺼내온 콘티${idea.conceptBadge ? ` · ${idea.conceptBadge}` : ''}`
 			: mode === 'treasure'
-				? `⭐ 찜한 촬영 놀이 ${index + 1}`
-				: `추천 놀이 ${index + 1}`;
+				? `⭐ 찜한 콘티 ${index + 1}${idea.conceptBadge ? ` · ${idea.conceptBadge}` : ''}`
+				: idea.conceptBadge || `추천 콘티 ${index + 1}`;
 
 	const badgeStyle =
 		mode === 'stage'
@@ -316,6 +322,53 @@ export function SingleIdeaCard({
 					)}
 				</div>
 			</div>
+
+			{/* 3-Cut Visual Storyboard Strip + Prop Photo Thumbnails */}
+			{((idea.storyboardFrames && idea.storyboardFrames.length > 0) ||
+				(mode !== 'chat' && idea.propImageUrls && idea.propImageUrls.length > 0)) && (
+				<div className="mt-3 space-y-2.5 rounded-xl border border-indigo-500/20 bg-indigo-950/20 p-3">
+					{mode !== 'chat' && idea.propImageUrls && idea.propImageUrls.length > 0 && (
+						<div className="flex items-center gap-2">
+							<span className="text-[11px] font-bold text-indigo-200">📸 내 소품 사진:</span>
+							<div className="flex gap-1.5">
+								{idea.propImageUrls.map((url, pIdx) => (
+									<img
+										key={`${idea.id}-prop-${pIdx}`}
+										src={url}
+										alt={`소품 ${pIdx + 1}`}
+										className="h-10 w-10 rounded-lg border border-indigo-400/40 object-cover"
+									/>
+								))}
+							</div>
+						</div>
+					)}
+
+					{idea.storyboardFrames && idea.storyboardFrames.length > 0 && (
+						<div>
+							<div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-indigo-200">
+								<Film className="h-3.5 w-3.5 text-indigo-400" />
+								한눈에 보는 3컷 촬영 콘티
+							</div>
+							<div className="grid gap-2 sm:grid-cols-3">
+								{idea.storyboardFrames.map((frame, fIdx) => (
+									<div
+										key={`${idea.id}-frame-${fIdx}`}
+										className="rounded-xl border border-slate-800 bg-slate-950/90 p-2.5 text-xs"
+									>
+										<div className="flex items-center justify-between gap-1">
+											<span className="font-bold text-indigo-300">{frame.stepLabel}</span>
+											<span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">
+												{frame.durationSec}
+											</span>
+										</div>
+										<p className="mt-1 text-[11px] leading-snug text-slate-200">{frame.actionKo}</p>
+									</div>
+								))}
+							</div>
+						</div>
+					)}
+				</div>
+			)}
 
 			{/* Child-friendly Step-by-Step Mission (Identical Rich Styling Everywhere!) */}
 			<div className="mt-3 space-y-2 rounded-xl bg-slate-950/80 p-3.5 text-xs leading-relaxed">
@@ -641,11 +694,50 @@ export function IdeaCardsList({
 	onSoundLinkChanged?: () => void;
 	onAskSfxForIdea: (idea: StockIdeaCandidate) => void;
 }) {
+	const ideas = output.ideas ?? [];
+	const [activeSlide, setActiveSlide] = useState(0);
+	const [viewAll, setViewAll] = useState(false);
+
+	const safeSlideIdx = ideas.length > 0 ? Math.min(activeSlide, ideas.length - 1) : 0;
+	const currentIdea = ideas[safeSlideIdx];
+
+	function goPrev() {
+		setActiveSlide((prev) => (prev - 1 + ideas.length) % ideas.length);
+	}
+
+	function goNext() {
+		setActiveSlide((prev) => (prev + 1) % ideas.length);
+	}
+
 	return (
 		<div className="my-3 space-y-3">
 			{output.copyrightSafety && !output.copyrightSafety.safe && (
 				<div className="rounded-xl border border-amber-400/50 bg-amber-950/50 p-3 text-xs text-amber-200">
 					⚠️ {output.copyrightSafety.advice}
+				</div>
+			)}
+
+			{/* Uploaded Prop Photos Observation Banner */}
+			{output.propImageUrls && output.propImageUrls.length > 0 && (
+				<div className="flex flex-wrap items-center gap-3 rounded-2xl border border-pink-500/30 bg-pink-950/20 p-3 text-xs">
+					<div className="flex gap-1.5">
+						{output.propImageUrls.map((url, idx) => (
+							<img
+								key={url}
+								src={url}
+								alt={`올린 소품 ${idx + 1}`}
+								className="h-12 w-12 rounded-xl border border-pink-400/40 object-cover shadow"
+							/>
+						))}
+					</div>
+					<div className="flex-1">
+						<div className="font-bold text-pink-200">
+							📸 올려준 소품 사진 {output.propImageUrls.length}장 분석 완료!
+						</div>
+						{output.propObservationKo && (
+							<p className="mt-0.5 text-slate-200">{output.propObservationKo}</p>
+						)}
+					</div>
 				</div>
 			)}
 
@@ -655,24 +747,118 @@ export function IdeaCardsList({
 				</div>
 			)}
 
-			<div className="space-y-3">
-				{(output.ideas ?? []).map((idea, idx) => (
-					<SingleIdeaCard
-						key={idea.id}
-						idea={idea}
-						index={idx}
-						mode="chat"
-						selectedVoiceId={selectedVoiceId}
-						selectedVoiceName={selectedVoiceName}
-						tuning={tuning}
-						savedIdeas={savedIdeas}
-						savedSounds={savedSounds}
-						onSaved={onIdeaSaved}
-						onSoundLinkChanged={onSoundLinkChanged}
-						onAskSfxForIdea={onAskSfxForIdea}
-					/>
-				))}
-			</div>
+			{/* 3-Concept Storyboard Slideshow Controls */}
+			{ideas.length > 1 && (
+				<div className="rounded-2xl border border-slate-800 bg-slate-950/85 p-2.5">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						{/* Concept Slide Tabs */}
+						<div className="flex flex-wrap items-center gap-1.5">
+							{ideas.map((item, idx) => {
+								const isSelected = !viewAll && idx === safeSlideIdx;
+								const isSaved = savedIdeas.some(
+									(s) => s.id === item.id || normalizeTitle(s.title) === normalizeTitle(item.title),
+								);
+								const tabLabel = item.conceptBadge || `컨셉 ${idx + 1}`;
+								return (
+									<button
+										key={item.id}
+										type="button"
+										onClick={() => {
+											setViewAll(false);
+											setActiveSlide(idx);
+										}}
+										className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+											isSelected
+												? 'bg-indigo-600 text-white shadow'
+												: 'bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+										}`}
+									>
+										<span>{tabLabel}</span>
+										{isSaved && <Star className="h-3 w-3 fill-amber-400 text-amber-400" />}
+									</button>
+								);
+							})}
+						</div>
+
+						{/* Prev / Next Arrows + View Mode Toggle */}
+						<div className="flex items-center gap-1.5">
+							{!viewAll && (
+								<div className="inline-flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 px-1.5 py-1">
+									<button
+										type="button"
+										onClick={goPrev}
+										title="이전 콘티"
+										className="rounded-lg p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+									>
+										<ChevronLeft className="h-4 w-4" />
+									</button>
+									<span className="px-1.5 text-[11px] font-bold text-indigo-300">
+										{safeSlideIdx + 1} / {ideas.length}
+									</span>
+									<button
+										type="button"
+										onClick={goNext}
+										title="다음 콘티"
+										className="rounded-lg p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+									>
+										<ChevronRight className="h-4 w-4" />
+									</button>
+								</div>
+							)}
+
+							<button
+								type="button"
+								onClick={() => setViewAll((v) => !v)}
+								className="inline-flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:border-slate-700 hover:text-white"
+							>
+								<LayoutGrid className="h-3.5 w-3.5" />
+								{viewAll ? '슬라이드 쇼로 보기' : '3개 모두 펼치기'}
+							</button>
+						</div>
+					</div>
+				</div>
+			)}
+
+			{/* Slide Content */}
+			{viewAll || ideas.length <= 1 ? (
+				<div className="space-y-3">
+					{ideas.map((idea, idx) => (
+						<SingleIdeaCard
+							key={idea.id}
+							idea={idea}
+							index={idx}
+							mode="chat"
+							selectedVoiceId={selectedVoiceId}
+							selectedVoiceName={selectedVoiceName}
+							tuning={tuning}
+							savedIdeas={savedIdeas}
+							savedSounds={savedSounds}
+							onSaved={onIdeaSaved}
+							onSoundLinkChanged={onSoundLinkChanged}
+							onAskSfxForIdea={onAskSfxForIdea}
+						/>
+					))}
+				</div>
+			) : (
+				currentIdea && (
+					<div>
+						<SingleIdeaCard
+							key={currentIdea.id}
+							idea={currentIdea}
+							index={safeSlideIdx}
+							mode="chat"
+							selectedVoiceId={selectedVoiceId}
+							selectedVoiceName={selectedVoiceName}
+							tuning={tuning}
+							savedIdeas={savedIdeas}
+							savedSounds={savedSounds}
+							onSaved={onIdeaSaved}
+							onSoundLinkChanged={onSoundLinkChanged}
+							onAskSfxForIdea={onAskSfxForIdea}
+						/>
+					</div>
+				)
+			)}
 		</div>
 	);
 }

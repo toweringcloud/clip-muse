@@ -5,14 +5,24 @@ export interface TrendSourceLink {
 	channelType: 'kr-trend' | 'kr-stock' | 'global-trend' | 'global-stock';
 }
 
+export interface StoryboardFrame {
+	[key: string]: string;
+	stepLabel: string;
+	actionKo: string;
+	durationSec: string;
+}
+
 export interface StockIdeaCandidate {
-	[key: string]: string | TrendSourceLink[];
+	[key: string]: string | TrendSourceLink[] | StoryboardFrame[] | string[] | undefined;
 	id: string;
+	conceptBadge?: string;
 	title: string;
 	summary: string;
 	propTip: string;
 	cameraMission: string;
 	copySpaceTip: string;
+	storyboardFrames?: StoryboardFrame[];
+	propImageUrls?: string[];
 	voiceGuideScript: string;
 	trendReason: string;
 	sources: TrendSourceLink[];
@@ -43,6 +53,7 @@ export interface SavedIdeaRow {
 	voice_guide_script: string;
 	trend_reason: string;
 	sources_json: string;
+	extra_json?: string;
 	kr_title: string;
 	kr_tags: string;
 	en_title: string;

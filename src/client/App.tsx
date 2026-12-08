@@ -1,6 +1,6 @@
 import { type FlueConversationPart, useFlueAgent } from '@flue/react';
-import { Clapperboard, Gift, Loader2, PlusCircle, Send, Sparkles } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Clapperboard, Gift, ImagePlus, Loader2, PlusCircle, Send, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -10,6 +10,8 @@ import {
 	type VoiceTuningSettings,
 } from '../shared/types.ts';
 import { IdeaCardsList, type NicheToolOutput, SingleIdeaCard } from './IdeaCards.tsx';
+import { type CompressedPropImage, compressImageUnder1MB } from './image-compressor.ts';
+import { PropUploadStage } from './PropUploadStage.tsx';
 import { SfxPairCard, type SfxPairToolOutput } from './SfxPairCard.tsx';
 import {
 	type SavedIdeaItem,
@@ -74,7 +76,7 @@ function ToolPartRenderer({
 	if (part.state === 'input-available') {
 		const label =
 			part.toolName === 'explore_stock_niches'
-				? '🔍 국내·해외 요즘 인기 트렌드를 찾고 있어요…'
+				? '🔍 소품 모양과 요즘 인기 트렌드를 살펴보고 3가지 컨셉 콘티를 만들고 있어요…'
 				: part.toolName === 'propose_sfx_pair'
 					? '🎵 고를 수 있는 효과음 2가지를 준비하고 있어요…'
 					: '✨ 감독님이 준비 중이에요…';
@@ -128,6 +130,8 @@ export function App() {
 	const [savedSounds, setSavedSounds] = useState<SavedSoundItem[]>([]);
 	const [stagedIdea, setStagedIdea] = useState<StockIdeaCandidate | null>(null);
 	const [lastFocusedIdeaTitle, setLastFocusedIdeaTitle] = useState<string>('');
+	const [inlineUploading, setInlineUploading] = useState(false);
+	const inlinePhotoInputRef = useRef<HTMLInputElement | null>(null);
 	const [voices, setVoices] = useState<VoiceOptionItem[]>([]);
 	const [selectedVoiceId, setSelectedVoiceId] = useState<string>(() => {
 		try {
@@ -268,9 +272,76 @@ export function App() {
 		refreshTreasureBox();
 	}
 
+	async function handleSubmitProps(photos: CompressedPropImage[], note: string) {
+		if (photos.length === 0 || isBusy) return;
+		setVoiceNotice(null);
+		if (tab === 'treasure') setTab('clip-muse');
+
+		const fd = new FormData();
+		for (const p of photos) {
+			fd.append('photos', p.file);
+		}
+		const uploadRes = await fetch('/api/props/upload', {
+			method: 'POST',
+			body: fd,
+		});
+		if (!uploadRes.ok) {
+			const errData = (await uploadRes.json().catch(() => ({}))) as { error?: string };
+			throw new Error(errData.error ?? '소품 사진 업로드에 실패했어요.');
+		}
+		const { batchId } = (await uploadRes.json()) as { batchId: string; imageUrls: string[] };
+
+		const userText =
+			note ||
+			`내가 만든 소품 사진 ${photos.length}장이야! 이 소품들의 모양과 색감을 살려서 서로 다른 3가지 컨셉의 참신한 촬영 콘티 슬라이드 쇼로 추천해줘!`;
+
+		await agent.sendMessage(`${userText}\n\n[소품사진묶음:${batchId}]`, {
+			images: photos.map((p) => ({
+				type: 'image' as const,
+				data: p.base64Data,
+				mimeType: p.mimeType,
+				filename: p.file.name,
+			})),
+		});
+	}
+
+	async function handleInlinePhotosPicked(fileList: FileList | null) {
+		if (!fileList || isBusy || inlineUploading) return;
+		const rawFiles = Array.from(fileList)
+			.filter((f) => f.type.startsWith('image/'))
+			.slice(0, 3);
+		if (rawFiles.length === 0) return;
+
+		setInlineUploading(true);
+		setVoiceNotice('📸 소품 사진을 1MB 이하로 줄여서 감독님께 보내고 있어요…');
+		try {
+			const compressed: CompressedPropImage[] = [];
+			for (const f of rawFiles) {
+				compressed.push(await compressImageUnder1MB(f));
+			}
+			const note = input.trim();
+			setInput('');
+			await handleSubmitProps(compressed, note);
+			for (const c of compressed) {
+				URL.revokeObjectURL(c.previewUrl);
+			}
+			setVoiceNotice(null);
+		} catch (err) {
+			setVoiceNotice(
+				`⚠️ ${err instanceof Error ? err.message : '사진을 보내는 중 문제가 생겼어요.'}`,
+			);
+		} finally {
+			setInlineUploading(false);
+			if (inlinePhotoInputRef.current) {
+				inlinePhotoInputRef.current.value = '';
+			}
+		}
+	}
+
 	function handleNewSession() {
 		const nextId = `${activeAgentName}-${Date.now().toString(36)}`;
 		setSessionMap((prev) => ({ ...prev, [activeAgentName]: nextId }));
+		setStagedIdea(null);
 		setVoiceNotice(null);
 	}
 
@@ -408,36 +479,52 @@ export function App() {
 							)}
 
 							{agent.messages.length === 0 && !stagedIdea ? (
-								<div className="my-10 text-center">
-									<p className="text-lg font-extrabold text-white">
-										{tab === 'clip-muse'
-											? '🎨 오늘 어떤 소품을 만들었나요? 말이나 글로 들려주세요!'
-											: '👋 안녕! 클립뮤즈 안내 친구에게 인사해 보세요!'}
-									</p>
-									<p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-slate-300">
-										{tab === 'clip-muse'
-											? '아래 [🎙️ 말로 하기] 버튼을 누르고 이야기한 뒤 2초만 쉬면 자동으로 질문이 전달돼요! 요즘 인기 있는 촬영 놀이 3가지와 신기한 효과음 2가지를 골라 들어볼 수 있어요.'
-											: '클립뮤즈 놀이터가 잘 연결되어 있는지 가볍게 인사를 나누어 볼 수 있어요.'}
-									</p>
+								tab === 'clip-muse' ? (
+									<PropUploadStage
+										key={conversationId}
+										disabled={isBusy}
+										onSubmitProps={handleSubmitProps}
+										onQuickPrompt={(prompt) => agent.sendMessage(prompt)}
+										quickPrompts={QUICK_PROMPTS['clip-muse']}
+									/>
+								) : (
+									<div className="my-10 text-center">
+										<p className="text-lg font-extrabold text-white">
+											👋 안녕! 클립뮤즈 안내 친구에게 인사해 보세요!
+										</p>
+										<p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-slate-300">
+											클립뮤즈 놀이터가 잘 연결되어 있는지 가볍게 인사를 나누어 볼 수 있어요.
+										</p>
 
-									<div className="mt-6 flex flex-wrap justify-center gap-2">
-										{QUICK_PROMPTS[activeAgentName].map((item) => (
-											<button
-												key={item.label}
-												type="button"
-												onClick={() => agent.sendMessage(item.prompt)}
-												className="rounded-2xl border border-slate-700/80 bg-slate-800/70 px-4 py-2.5 text-xs font-semibold text-slate-100 transition hover:border-indigo-400 hover:bg-slate-800"
-											>
-												{item.label}
-											</button>
-										))}
+										<div className="mt-6 flex flex-wrap justify-center gap-2">
+											{QUICK_PROMPTS.hello.map((item) => (
+												<button
+													key={item.label}
+													type="button"
+													onClick={() => agent.sendMessage(item.prompt)}
+													className="rounded-2xl border border-slate-700/80 bg-slate-800/70 px-4 py-2.5 text-xs font-semibold text-slate-100 transition hover:border-indigo-400 hover:bg-slate-800"
+												>
+													{item.label}
+												</button>
+											))}
+										</div>
 									</div>
-								</div>
+								)
 							) : (
 								agent.messages
 									.filter((m) => m.role !== 'system')
 									.map((message) => {
 										const isUser = message.role === 'user';
+										const imageParts = message.parts.filter(
+											(
+												p,
+											): p is Extract<FlueConversationPart, { type: 'file' }> =>
+												p.type === 'file' &&
+												typeof p.mediaType === 'string' &&
+												p.mediaType.startsWith('image/') &&
+												Boolean(p.url),
+										);
+
 										return (
 											<div
 												key={message.id}
@@ -450,15 +537,32 @@ export function App() {
 															: 'border border-slate-800 bg-slate-900/90 text-slate-100'
 													}`}
 												>
+													{imageParts.length > 0 && (
+														<div className="mb-2.5 flex flex-wrap gap-2">
+															{imageParts.map((img, imgIdx) => (
+																<img
+																	key={`${message.id}-img-${imgIdx}`}
+																	src={img.url}
+																	alt={img.filename ?? `소품 사진 ${imgIdx + 1}`}
+																	className="h-24 w-24 rounded-xl border border-white/25 object-cover shadow-sm sm:h-28 sm:w-28"
+																/>
+															))}
+														</div>
+													)}
+
 													{message.parts.map((part, idx) => {
 														if (part.type === 'text') {
+															const cleanedText = part.text
+																.replace(/\n*\s*\[소품사진묶음:[^\]]+\]/g, '')
+																.trim();
+															if (!cleanedText) return null;
 															return (
 																<div
 																	key={`${message.id}-text-${idx}`}
 																	className="prose prose-invert prose-sm max-w-none prose-p:my-1.5 prose-li:my-0.5"
 																>
 																	<ReactMarkdown remarkPlugins={[remarkGfm]}>
-																		{part.text}
+																		{cleanedText}
 																	</ReactMarkdown>
 																</div>
 															);
@@ -526,10 +630,37 @@ export function App() {
 
 							<form onSubmit={handleSubmit} className="flex flex-wrap gap-2 sm:flex-nowrap">
 								<VoiceRecorderButton
-									disabled={isBusy}
+									disabled={isBusy || inlineUploading}
 									onTranscriptReady={handleVoiceTranscript}
 									onError={(msg) => setVoiceNotice(`⚠️ ${msg}`)}
 								/>
+
+								{tab === 'clip-muse' && (
+									<>
+										<input
+											ref={inlinePhotoInputRef}
+											type="file"
+											accept="image/*"
+											multiple
+											className="hidden"
+											onChange={(e) => handleInlinePhotosPicked(e.target.files)}
+										/>
+										<button
+											type="button"
+											disabled={isBusy || inlineUploading}
+											onClick={() => inlinePhotoInputRef.current?.click()}
+											title="소품 사진 1~3장 올리기 (자동 1MB 이하 압축)"
+											className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-700 bg-slate-900 px-3.5 py-3 text-xs font-bold text-indigo-200 transition hover:border-indigo-400 hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+										>
+											{inlineUploading ? (
+												<Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+											) : (
+												<ImagePlus className="h-4 w-4 text-indigo-400" />
+											)}
+											<span>소품 사진</span>
+										</button>
+									</>
+								)}
 
 								<input
 									type="text"
@@ -541,7 +672,7 @@ export function App() {
 
 								<button
 									type="submit"
-									disabled={!input.trim() || isBusy}
+									disabled={!input.trim() || isBusy || inlineUploading}
 									className="inline-flex items-center gap-1.5 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
 								>
 									<Send className="h-4 w-4" />
