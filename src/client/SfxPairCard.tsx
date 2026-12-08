@@ -1,6 +1,8 @@
 import { Check, Heart, Loader2, Play, Volume2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { SfxVariationOption } from '../shared/types.ts';
+import type { SavedSoundItem } from './TreasureBoxPanel.tsx';
+import { playSoundSavedChime } from './ui-chime.ts';
 
 export interface SfxPairToolOutput {
 	sceneTitleKo?: string;
@@ -8,23 +10,40 @@ export interface SfxPairToolOutput {
 	options?: SfxVariationOption[];
 }
 
+function normalizeKey(value?: string): string {
+	return (value ?? '').trim().toLowerCase();
+}
+
 function SingleSfxOptionBox({
 	option,
+	sceneTitleKo,
+	savedSounds,
 	onSoundSaved,
 }: {
 	option: SfxVariationOption;
+	sceneTitleKo?: string;
+	savedSounds: SavedSoundItem[];
 	onSoundSaved: () => void;
 }) {
 	const [loadingStream, setLoadingStream] = useState(false);
 	const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-	const [audioUrl, setAudioUrl] = useState<string | null>(null);
+	const [localAudioUrl, setLocalAudioUrl] = useState<string | null>(null);
 	const [wasCachedFree, setWasCachedFree] = useState(false);
 	const [saving, setSaving] = useState(false);
-	const [saved, setSaved] = useState(false);
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 
+	// Sync directly with D1 database list!
+	const matchedSavedSound = savedSounds.find(
+		(snd) =>
+			(normalizeKey(snd.promptEn) !== '' &&
+				normalizeKey(snd.promptEn) === normalizeKey(option.promptEn)) ||
+			normalizeKey(snd.label) === normalizeKey(option.labelKo),
+	);
+	const isSavedInDb = Boolean(matchedSavedSound);
+	const effectiveAudioUrl = localAudioUrl ?? matchedSavedSound?.audioUrl ?? null;
+
 	async function handleStreamPreview() {
-		if (audioUrl && audioRef.current) {
+		if (effectiveAudioUrl && audioRef.current) {
 			setWasCachedFree(true);
 			audioRef.current.currentTime = 0;
 			await audioRef.current.play();
@@ -52,7 +71,7 @@ function SingleSfxOptionBox({
 			const blob = await res.blob();
 			const url = URL.createObjectURL(blob);
 			setAudioBlob(blob);
-			setAudioUrl(url);
+			setLocalAudioUrl(url);
 			setTimeout(() => {
 				audioRef.current?.play().catch(() => {});
 			}, 60);
@@ -64,13 +83,14 @@ function SingleSfxOptionBox({
 	}
 
 	async function handleSaveToSoundBox() {
-		if (!audioBlob || saving || saved) return;
+		if (!audioBlob || saving || isSavedInDb) return;
 		setSaving(true);
 		try {
 			const fd = new FormData();
 			fd.append('audio', new File([audioBlob], 'sfx.mp3', { type: 'audio/mpeg' }));
 			fd.append('label', option.labelKo);
 			fd.append('promptEn', option.promptEn);
+			fd.append('ideaTitle', sceneTitleKo ?? '');
 			fd.append('durationSeconds', String(option.durationSeconds));
 
 			const res = await fetch('/api/sounds', {
@@ -78,7 +98,7 @@ function SingleSfxOptionBox({
 				body: fd,
 			});
 			if (res.ok) {
-				setSaved(true);
+				playSoundSavedChime();
 				onSoundSaved();
 			}
 		} finally {
@@ -93,7 +113,7 @@ function SingleSfxOptionBox({
 					<span className="inline-block rounded-full bg-violet-500/20 px-2.5 py-0.5 text-[11px] font-bold text-violet-300">
 						{option.badge}
 					</span>
-					{wasCachedFree && (
+					{(wasCachedFree || isSavedInDb) && (
 						<span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
 							✨ 저장된 소리 (무료)
 						</span>
@@ -118,33 +138,39 @@ function SingleSfxOptionBox({
 						)}
 						{loadingStream
 							? '소리 만드는 중…'
-							: audioUrl
+							: effectiveAudioUrl
 								? '다시 들어보기 (무료)'
 								: '소리 만들어 들어보기'}
 					</button>
 
-					{audioBlob && (
+					{(audioBlob || isSavedInDb) && (
 						<button
 							type="button"
 							onClick={handleSaveToSoundBox}
-							disabled={saving || saved}
+							disabled={saving || isSavedInDb}
 							className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-								saved
-									? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40'
+								isSavedInDb
+									? 'cursor-default bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40'
 									: 'bg-pink-500 text-white hover:bg-pink-400'
 							}`}
 						>
-							{saved ? (
+							{isSavedInDb ? (
 								<Check className="h-3.5 w-3.5" />
 							) : (
 								<Heart className="h-3.5 w-3.5 fill-current" />
 							)}
-							{saved ? '소리 상자에 저장됨!' : saving ? '저장 중…' : '이 소리 찜하기!'}
+							{isSavedInDb
+								? '소리 상자에 담겨 있어요'
+								: saving
+									? '저장 중…'
+									: '이 소리 찜하기!'}
 						</button>
 					)}
 				</div>
 
-				{audioUrl && <audio ref={audioRef} controls src={audioUrl} className="h-9 w-full" />}
+				{effectiveAudioUrl && (
+					<audio ref={audioRef} controls src={effectiveAudioUrl} className="h-9 w-full" />
+				)}
 			</div>
 		</div>
 	);
@@ -152,11 +178,17 @@ function SingleSfxOptionBox({
 
 export function SfxPairCard({
 	output,
+	fallbackIdeaTitle,
+	savedSounds,
 	onSoundSaved,
 }: {
 	output: SfxPairToolOutput;
+	fallbackIdeaTitle?: string;
+	savedSounds: SavedSoundItem[];
 	onSoundSaved: () => void;
 }) {
+	const linkedTitle = output.sceneTitleKo || fallbackIdeaTitle;
+
 	return (
 		<div className="my-3 rounded-2xl border border-violet-500/40 bg-violet-950/25 p-4">
 			<div className="flex flex-wrap items-center justify-between gap-2">
@@ -164,14 +196,22 @@ export function SfxPairCard({
 					<Volume2 className="h-4 w-4 text-violet-400" />
 					<span>🎵 어떤 소리가 더 어울릴까요? 2가지 중 골라 보세요!</span>
 				</div>
-				{output.sceneTitleKo && (
-					<span className="text-xs text-violet-300/80">{output.sceneTitleKo}</span>
+				{linkedTitle && (
+					<span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-xs font-semibold text-violet-200">
+						🎬 연결된 놀이: {linkedTitle}
+					</span>
 				)}
 			</div>
 
 			<div className="mt-3 grid gap-3 sm:grid-cols-2">
 				{(output.options ?? []).map((opt) => (
-					<SingleSfxOptionBox key={opt.optionId} option={opt} onSoundSaved={onSoundSaved} />
+					<SingleSfxOptionBox
+						key={opt.optionId}
+						option={opt}
+						sceneTitleKo={linkedTitle}
+						savedSounds={savedSounds}
+						onSoundSaved={onSoundSaved}
+					/>
 				))}
 			</div>
 

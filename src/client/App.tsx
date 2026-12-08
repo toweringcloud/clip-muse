@@ -9,13 +9,14 @@ import {
 	type VoiceOptionItem,
 	type VoiceTuningSettings,
 } from '../shared/types.ts';
-import { IdeaCardsList, type NicheToolOutput } from './IdeaCards.tsx';
+import { IdeaCardsList, type NicheToolOutput, SingleIdeaCard } from './IdeaCards.tsx';
 import { SfxPairCard, type SfxPairToolOutput } from './SfxPairCard.tsx';
 import {
 	type SavedIdeaItem,
 	type SavedSoundItem,
 	TreasureBoxPanel,
 } from './TreasureBoxPanel.tsx';
+import { playRecallToStageChime } from './ui-chime.ts';
 import { VoiceRecorderButton } from './VoiceRecorderButton.tsx';
 import { VoiceSelectorBar } from './VoiceSelectorBar.tsx';
 
@@ -52,6 +53,9 @@ function ToolPartRenderer({
 	selectedVoiceId,
 	selectedVoiceName,
 	tuning,
+	savedIdeas,
+	savedSounds,
+	fallbackIdeaTitle,
 	onIdeaSaved,
 	onSoundSaved,
 	onAskSfxForIdea,
@@ -60,6 +64,9 @@ function ToolPartRenderer({
 	selectedVoiceId: string;
 	selectedVoiceName?: string;
 	tuning: VoiceTuningSettings;
+	savedIdeas: SavedIdeaItem[];
+	savedSounds: SavedSoundItem[];
+	fallbackIdeaTitle?: string;
 	onIdeaSaved: () => void;
 	onSoundSaved: () => void;
 	onAskSfxForIdea: (idea: StockIdeaCandidate) => void;
@@ -86,7 +93,10 @@ function ToolPartRenderer({
 				selectedVoiceId={selectedVoiceId}
 				selectedVoiceName={selectedVoiceName}
 				tuning={tuning}
+				savedIdeas={savedIdeas}
+				savedSounds={savedSounds}
 				onIdeaSaved={onIdeaSaved}
+				onSoundLinkChanged={onSoundSaved}
 				onAskSfxForIdea={onAskSfxForIdea}
 			/>
 		);
@@ -96,6 +106,8 @@ function ToolPartRenderer({
 		return (
 			<SfxPairCard
 				output={(part.output ?? {}) as SfxPairToolOutput}
+				fallbackIdeaTitle={fallbackIdeaTitle}
+				savedSounds={savedSounds}
 				onSoundSaved={onSoundSaved}
 			/>
 		);
@@ -114,6 +126,8 @@ export function App() {
 	const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 	const [savedIdeas, setSavedIdeas] = useState<SavedIdeaItem[]>([]);
 	const [savedSounds, setSavedSounds] = useState<SavedSoundItem[]>([]);
+	const [stagedIdea, setStagedIdea] = useState<StockIdeaCandidate | null>(null);
+	const [lastFocusedIdeaTitle, setLastFocusedIdeaTitle] = useState<string>('');
 	const [voices, setVoices] = useState<VoiceOptionItem[]>([]);
 	const [selectedVoiceId, setSelectedVoiceId] = useState<string>(() => {
 		try {
@@ -222,14 +236,30 @@ export function App() {
 		await agent.sendMessage(text);
 	}
 
+	function handleRecallIdeaToMain(idea: StockIdeaCandidate) {
+		playRecallToStageChime();
+		setStagedIdea(idea);
+		setLastFocusedIdeaTitle(idea.title);
+		setTab('clip-muse');
+		window.scrollTo({ top: 0, behavior: 'smooth' });
+	}
+
 	async function handleAskSfxForIdea(idea: StockIdeaCandidate) {
+		setLastFocusedIdeaTitle(idea.title);
+		if (tab === 'treasure') {
+			setStagedIdea(idea);
+			setTab('clip-muse');
+		}
 		await agent.sendMessage(
-			`"${idea.title}" 장면에 딱 어울리는 서로 다른 느낌의 효과음 2가지를 만들어서 골라 들을 수 있게 해줘!`,
+			`"${idea.title}" 장면에 딱 어울리는 서로 다른 느낌의 효과음 2가지를 만들어서 골라 들을 수 있게 해줘! (sceneTitleKo는 "${idea.title}"로 맞춰줘)`,
 		);
 	}
 
 	async function handleDeleteIdea(id: string) {
 		await fetch(`/api/ideas/${id}`, { method: 'DELETE' });
+		if (stagedIdea?.id === id) {
+			setStagedIdea(null);
+		}
 		refreshTreasureBox();
 	}
 
@@ -328,8 +358,8 @@ export function App() {
 					</div>
 				</header>
 
-				{/* Voice Picker Bar (Korean voices prioritized + free sample preview) */}
-				{tab === 'clip-muse' && (
+				{/* Voice Picker Bar (visible on both ClipMuse & Treasure Box so voice guide works identically!) */}
+				{(tab === 'clip-muse' || tab === 'treasure') && (
 					<VoiceSelectorBar
 						voices={voices}
 						selectedVoiceId={selectedVoiceId}
@@ -346,13 +376,38 @@ export function App() {
 					<TreasureBoxPanel
 						ideas={savedIdeas}
 						sounds={savedSounds}
+						selectedVoiceId={selectedVoiceId}
+						selectedVoiceName={selectedVoiceName}
+						tuning={voiceTuning}
+						onRefresh={refreshTreasureBox}
 						onDeleteIdea={handleDeleteIdea}
 						onDeleteSound={handleDeleteSound}
+						onRecallIdeaToMain={handleRecallIdeaToMain}
+						onAskSfxForIdea={handleAskSfxForIdea}
 					/>
 				) : (
 					<>
 						<div className="space-y-4 overflow-y-auto pr-1">
-							{agent.messages.length === 0 ? (
+							{/* Recalled Idea Stage on Main Playground */}
+							{tab === 'clip-muse' && stagedIdea && (
+								<div className="mb-2">
+									<SingleIdeaCard
+										idea={stagedIdea}
+										mode="stage"
+										selectedVoiceId={selectedVoiceId}
+										selectedVoiceName={selectedVoiceName}
+										tuning={voiceTuning}
+										savedIdeas={savedIdeas}
+										savedSounds={savedSounds}
+										onSaved={refreshTreasureBox}
+										onSoundLinkChanged={refreshTreasureBox}
+										onAskSfxForIdea={handleAskSfxForIdea}
+										onDismissStage={() => setStagedIdea(null)}
+									/>
+								</div>
+							)}
+
+							{agent.messages.length === 0 && !stagedIdea ? (
 								<div className="my-10 text-center">
 									<p className="text-lg font-extrabold text-white">
 										{tab === 'clip-muse'
@@ -416,6 +471,9 @@ export function App() {
 																	selectedVoiceId={selectedVoiceId}
 																	selectedVoiceName={selectedVoiceName}
 																	tuning={voiceTuning}
+																	savedIdeas={savedIdeas}
+																	savedSounds={savedSounds}
+																	fallbackIdeaTitle={lastFocusedIdeaTitle || stagedIdea?.title}
 																	onIdeaSaved={refreshTreasureBox}
 																	onSoundSaved={refreshTreasureBox}
 																	onAskSfxForIdea={handleAskSfxForIdea}
@@ -450,7 +508,7 @@ export function App() {
 								<p className="mb-2 text-xs font-medium text-pink-300">{voiceNotice}</p>
 							)}
 
-							{agent.messages.length > 0 && (
+							{(agent.messages.length > 0 || stagedIdea) && (
 								<div className="mb-2.5 flex flex-wrap gap-1.5">
 									{QUICK_PROMPTS[activeAgentName].map((item) => (
 										<button

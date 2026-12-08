@@ -53,9 +53,15 @@ async function ensureTables(db: D1Database | undefined) {
 			r2_key TEXT NOT NULL,
 			duration_seconds REAL NOT NULL DEFAULT 3.0,
 			credits_used INTEGER NOT NULL DEFAULT 120,
+			idea_title TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL
 		)`),
 	]);
+	// Ensure existing local/remote tables created before v2 have `idea_title`
+	await db
+		.prepare(`ALTER TABLE saved_sounds ADD COLUMN idea_title TEXT NOT NULL DEFAULT ''`)
+		.run()
+		.catch(() => {});
 	schemaInitialized = true;
 }
 
@@ -375,7 +381,7 @@ app.post('/api/tts/stream', async (c) => {
 	});
 });
 
-// 6. Save Chosen SFX to Treasure Box (`saved_sounds` + R2)
+// 6. Save Chosen SFX to Treasure Box (`saved_sounds` + R2) with Deduplication & Idea Linking
 app.post('/api/sounds', async (c) => {
 	const b = getBindings(c.env);
 	if (!b.SFX_BUCKET || !b.DB) {
@@ -387,7 +393,41 @@ app.post('/api/sounds', async (c) => {
 	const audio = formData.get('audio');
 	const label = String(formData.get('label') ?? '나만의 효과음').trim();
 	const promptEn = String(formData.get('promptEn') ?? '').trim();
+	const ideaTitle = String(formData.get('ideaTitle') ?? '').trim();
 	const durationSeconds = Number(formData.get('durationSeconds') ?? 3);
+
+	// Check if an identical sound (by promptEn or label) is already saved in D1!
+	const existing = await b.DB.prepare(
+		`SELECT * FROM saved_sounds
+		 WHERE (LOWER(TRIM(prompt_en)) = LOWER(TRIM(?1)) AND ?1 != '')
+		    OR LOWER(TRIM(label)) = LOWER(TRIM(?2))
+		 LIMIT 1`,
+	)
+		.bind(promptEn, label)
+		.first<SavedSoundRow>();
+
+	if (existing) {
+		const nextIdeaTitle = existing.idea_title || ideaTitle;
+		if (!existing.idea_title && ideaTitle) {
+			await b.DB.prepare(`UPDATE saved_sounds SET idea_title = ?1 WHERE id = ?2`)
+				.bind(ideaTitle, existing.id)
+				.run();
+		}
+		return c.json({
+			saved: true,
+			alreadySaved: true,
+			item: {
+				id: existing.id,
+				label: existing.label,
+				promptEn: existing.prompt_en,
+				ideaTitle: nextIdeaTitle,
+				audioUrl: `/api/sounds/audio/${existing.id}`,
+				durationSeconds: existing.duration_seconds,
+				creditsUsed: existing.credits_used,
+				createdAt: existing.created_at,
+			},
+		});
+	}
 
 	if (!(audio instanceof File)) {
 		return c.json({ error: '저장할 효과음 파일이 없어요.' }, 400);
@@ -399,31 +439,50 @@ app.post('/api/sounds', async (c) => {
 
 	await b.SFX_BUCKET.put(r2Key, bytes, {
 		httpMetadata: { contentType: 'audio/mpeg' },
-		customMetadata: { label, promptEn },
+		customMetadata: { label, promptEn, ideaTitle },
 	});
 
 	const creditsUsed = Math.round(durationSeconds * 40);
 	const createdAt = new Date().toISOString();
 
 	await b.DB.prepare(
-		`INSERT INTO saved_sounds (id, label, prompt_en, r2_key, duration_seconds, credits_used, created_at)
-		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+		`INSERT INTO saved_sounds (id, label, prompt_en, r2_key, duration_seconds, credits_used, idea_title, created_at)
+		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
 	)
-		.bind(id, label, promptEn, r2Key, durationSeconds, creditsUsed, createdAt)
+		.bind(id, label, promptEn, r2Key, durationSeconds, creditsUsed, ideaTitle, createdAt)
 		.run();
 
 	return c.json({
 		saved: true,
+		alreadySaved: false,
 		item: {
 			id,
 			label,
 			promptEn,
+			ideaTitle,
 			audioUrl: `/api/sounds/audio/${id}`,
 			durationSeconds,
 			creditsUsed,
 			createdAt,
 		},
 	});
+});
+
+// Link / Unlink a Saved Sound to an Idea
+app.patch('/api/sounds/:id', async (c) => {
+	const b = getBindings(c.env);
+	if (!b.DB) return c.json({ ok: false }, 503);
+	await ensureTables(b.DB);
+
+	const id = c.req.param('id');
+	const body = await c.req.json<{ ideaTitle?: string }>();
+	const ideaTitle = (body.ideaTitle ?? '').trim();
+
+	await b.DB.prepare(`UPDATE saved_sounds SET idea_title = ?1 WHERE id = ?2`)
+		.bind(ideaTitle, id)
+		.run();
+
+	return c.json({ ok: true, id, ideaTitle });
 });
 
 // List Saved Sounds
@@ -441,6 +500,7 @@ app.get('/api/sounds', async (c) => {
 			id: row.id,
 			label: row.label,
 			promptEn: row.prompt_en,
+			ideaTitle: row.idea_title ?? '',
 			audioUrl: `/api/sounds/audio/${row.id}`,
 			durationSeconds: row.duration_seconds,
 			creditsUsed: row.credits_used,
@@ -489,7 +549,7 @@ app.delete('/api/sounds/:id', async (c) => {
 	return c.json({ ok: true });
 });
 
-// 7. Save & List Chosen Stock Ideas
+// 7. Save & List Chosen Stock Ideas (with Deduplication by Title/ID)
 app.post('/api/ideas', async (c) => {
 	const b = getBindings(c.env);
 	if (!b.DB) {
@@ -498,17 +558,41 @@ app.post('/api/ideas', async (c) => {
 	await ensureTables(b.DB);
 
 	const idea = await c.req.json<Partial<StockIdeaCandidate>>();
+	const cleanTitle = (idea.title ?? '오늘의 촬영 아이디어').trim();
+
+	const existing = await b.DB.prepare(
+		`SELECT id, created_at FROM saved_ideas
+		 WHERE id = ?1 OR LOWER(TRIM(title)) = LOWER(TRIM(?2))
+		 LIMIT 1`,
+	)
+		.bind(idea.id ?? '', cleanTitle)
+		.first<{ id: string; created_at: string }>();
+
+	if (existing) {
+		if (idea.voiceGuideScript) {
+			await b.DB.prepare(`UPDATE saved_ideas SET voice_guide_script = ?1 WHERE id = ?2`)
+				.bind(idea.voiceGuideScript, existing.id)
+				.run();
+		}
+		return c.json({
+			saved: true,
+			alreadySaved: true,
+			id: existing.id,
+			createdAt: existing.created_at,
+		});
+	}
+
 	const id = idea.id || `idea_${Date.now().toString(36)}`;
 	const createdAt = new Date().toISOString();
 
 	await b.DB.prepare(
-		`INSERT OR REPLACE INTO saved_ideas
+		`INSERT INTO saved_ideas
 		 (id, title, summary, prop_tip, camera_mission, copy_space_tip, voice_guide_script, trend_reason, sources_json, kr_title, kr_tags, en_title, en_tags, created_at)
 		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`,
 	)
 		.bind(
 			id,
-			idea.title ?? '오늘의 촬영 아이디어',
+			cleanTitle,
 			idea.summary ?? '',
 			idea.propTip ?? '',
 			idea.cameraMission ?? '',
@@ -524,7 +608,7 @@ app.post('/api/ideas', async (c) => {
 		)
 		.run();
 
-	return c.json({ saved: true, id, createdAt });
+	return c.json({ saved: true, alreadySaved: false, id, createdAt });
 });
 
 app.get('/api/ideas', async (c) => {

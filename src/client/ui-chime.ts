@@ -1,0 +1,73 @@
+// Zero-latency, zero-credit UI feedback chimes synthesized via Web Audio API!
+
+let sharedCtx: AudioContext | null = null;
+
+function getAudioContext(): AudioContext | null {
+	if (typeof window === 'undefined') return null;
+	const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+	if (!Ctx) return null;
+	if (!sharedCtx || sharedCtx.state === 'closed') {
+		sharedCtx = new Ctx();
+	}
+	if (sharedCtx.state === 'suspended') {
+		sharedCtx.resume().catch(() => {});
+	}
+	return sharedCtx;
+}
+
+function playBellTone(
+	ctx: AudioContext,
+	freq: number,
+	startOffset: number,
+	duration: number,
+	peakGain: number,
+	wave: OscillatorType = 'sine',
+) {
+	const now = ctx.currentTime + startOffset;
+	const osc = ctx.createOscillator();
+	const gain = ctx.createGain();
+
+	osc.type = wave;
+	osc.frequency.setValueAtTime(freq, now);
+
+	gain.gain.setValueAtTime(0.0001, now);
+	gain.gain.linearRampToValueAtTime(peakGain, now + 0.015);
+	gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+	osc.connect(gain);
+	gain.connect(ctx.destination);
+
+	osc.start(now);
+	osc.stop(now + duration + 0.02);
+}
+
+/** Sparkly treasure-chest chime when saving a story/idea (`C5 -> E5 -> G5 -> C6`) */
+export function playIdeaSavedChime() {
+	const ctx = getAudioContext();
+	if (!ctx) return;
+	const notes = [523.25, 659.25, 783.99, 1046.5];
+	notes.forEach((freq, idx) => {
+		playBellTone(ctx, freq, idx * 0.065, 0.32, 0.12, 'triangle');
+		playBellTone(ctx, freq * 2, idx * 0.065, 0.22, 0.035, 'sine');
+	});
+}
+
+/** Crisp, bouncy heart-pop chime when saving a sound effect (`F5 -> A5 -> C6`) */
+export function playSoundSavedChime() {
+	const ctx = getAudioContext();
+	if (!ctx) return;
+	const notes = [698.46, 880.0, 1174.66];
+	notes.forEach((freq, idx) => {
+		playBellTone(ctx, freq, idx * 0.055, 0.26, 0.13, 'sine');
+	});
+}
+
+/** Gentle rising chime when recalling an idea back to the main playground (`G4 -> C5 -> E5`) */
+export function playRecallToStageChime() {
+	const ctx = getAudioContext();
+	if (!ctx) return;
+	const notes = [392.0, 523.25, 659.25];
+	notes.forEach((freq, idx) => {
+		playBellTone(ctx, freq, idx * 0.06, 0.28, 0.1, 'triangle');
+	});
+}

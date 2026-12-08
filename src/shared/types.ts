@@ -85,5 +85,6 @@ export interface SavedSoundRow {
 	r2_key: string;
 	duration_seconds: number;
 	credits_used: number;
+	idea_title: string;
 	created_at: string;
 }
