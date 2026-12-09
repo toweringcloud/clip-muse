@@ -410,7 +410,7 @@ export function App() {
 						</div>
 						<div>
 							<h1 className="text-lg font-extrabold tracking-tight text-white">
-								🎬 클립뮤즈 (ClipMuse)
+								클립뮤즈 (ClipMuse)
 							</h1>
 							<p className="text-xs text-slate-300">
 								내가 만든 귀여운 소품을 멋진 카메라 움직임과 효과음으로 완성하는 촬영 놀이터!
@@ -434,7 +434,7 @@ export function App() {
 								}`}
 							>
 								<Sparkles className="h-3.5 w-3.5" />
-								클립뮤즈 감독님
+								놀이터
 							</button>
 
 							<button
@@ -475,29 +475,14 @@ export function App() {
 						</div>
 
 						{tab !== 'treasure' && (
-							<>
-								<button
-									type="button"
-									onClick={handleNewSession}
-									title="새로운 이야기 시작하기"
-									className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-300 transition hover:border-slate-700 hover:text-white"
-								>
-									<PlusCircle className="h-3.5 w-3.5" />새 대화
-								</button>
-
-								{hasPlaygroundHistory && (
-									<button
-										type="button"
-										disabled={isBusy}
-										onClick={handleClearPlaygroundHistory}
-										title="메인 놀이터 대화 히스토리 모두 비우기"
-										className="inline-flex items-center gap-1.5 rounded-2xl border border-rose-500/30 bg-rose-950/30 px-3 py-2 text-xs font-bold text-rose-200 transition hover:border-rose-400 hover:bg-rose-500/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-									>
-										<Trash2 className="h-3.5 w-3.5" />
-										히스토리 비우기
-									</button>
-								)}
-							</>
+							<button
+								type="button"
+								onClick={handleNewSession}
+								title="새로운 이야기 시작하기"
+								className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-300 transition hover:border-slate-700 hover:text-white"
+							>
+								<PlusCircle className="h-3.5 w-3.5" />새 대화
+							</button>
 						)}
 					</div>
 				</header>
@@ -547,7 +532,7 @@ export function App() {
 										className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-200 transition hover:border-rose-400 hover:bg-rose-500/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
 									>
 										<Trash2 className="h-3.5 w-3.5" />
-										히스토리 비우기
+										비우기
 									</button>
 								</div>
 							)}
