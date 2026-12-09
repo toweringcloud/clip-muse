@@ -275,19 +275,12 @@ app.post('/api/sfx/stream', async (c) => {
 	});
 });
 
-// 5. Child-friendly Shooting Voice Guide TTS with Natural Voice Tuning + R2 Hash Cache
-app.post('/api/tts/stream', async (c) => {
-	const b = getBindings(c.env);
-	const body = await c.req.json<{
-		text: string;
-		voiceId?: string;
-		tuning?: Partial<VoiceTuningSettings>;
-	}>();
+function buildTtsCacheParams(body: {
+	text?: string;
+	voiceId?: string;
+	tuning?: Partial<VoiceTuningSettings>;
+}) {
 	const text = (body.text ?? '').trim();
-	if (!text) {
-		return c.json({ error: '읽어줄 대본이 없어요.' }, 400);
-	}
-
 	const voiceId = (body.voiceId ?? '').trim() || '3TIJuP53f43TXi08ZJE1';
 	const modelId =
 		body.tuning?.modelId === 'eleven_multilingual_v2'
@@ -319,10 +312,62 @@ app.post('/api/tts/stream', async (c) => {
 					? '[calm] '
 					: ''
 			: '';
-	const effectiveText =
-		v3ToneCue && !text.startsWith('[') ? `${v3ToneCue}${text}` : text;
-
+	const effectiveText = v3ToneCue && !text.startsWith('[') ? `${v3ToneCue}${text}` : text;
 	const tuningKey = `${modelId}:st${stability.toFixed(2)}:sm${similarityBoost.toFixed(2)}:sy${style.toFixed(2)}:${tuningSpeedPart}`;
+
+	return {
+		text,
+		voiceId,
+		modelId,
+		stability,
+		similarityBoost,
+		style,
+		speed,
+		effectiveText,
+		tuningKey,
+	};
+}
+
+// 4.5 Check if TTS audio is already cached in R2 (0 credits, metadata head only)
+app.post('/api/tts/check', async (c) => {
+	const b = getBindings(c.env);
+	const body = await c.req.json<{
+		text?: string;
+		voiceId?: string;
+		tuning?: Partial<VoiceTuningSettings>;
+	}>();
+	const p = buildTtsCacheParams(body);
+	if (!p.text || !b.SFX_BUCKET) {
+		return c.json({ cached: false });
+	}
+	const hash = await sha256Hex(`tts:v3:${p.voiceId}:${p.tuningKey}:${p.effectiveText}`);
+	const head = await b.SFX_BUCKET.head(`cache/tts/${hash}.mp3`);
+	return c.json({ cached: Boolean(head) });
+});
+
+// 5. Child-friendly Shooting Voice Guide TTS with Natural Voice Tuning + R2 Hash Cache
+app.post('/api/tts/stream', async (c) => {
+	const b = getBindings(c.env);
+	const body = await c.req.json<{
+		text: string;
+		voiceId?: string;
+		tuning?: Partial<VoiceTuningSettings>;
+	}>();
+	const {
+		text,
+		voiceId,
+		modelId,
+		stability,
+		similarityBoost,
+		style,
+		speed,
+		effectiveText,
+		tuningKey,
+	} = buildTtsCacheParams(body);
+	if (!text) {
+		return c.json({ error: '읽어줄 대본이 없어요.' }, 400);
+	}
+
 	const hash = await sha256Hex(`tts:v3:${voiceId}:${tuningKey}:${effectiveText}`);
 	const cacheKey = `cache/tts/${hash}.mp3`;
 

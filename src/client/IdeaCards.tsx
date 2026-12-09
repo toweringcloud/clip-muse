@@ -22,7 +22,7 @@ import {
 	Volume2,
 	X,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
 	StockIdeaCandidate,
@@ -123,6 +123,7 @@ export function SingleIdeaCard({
 	const [showScriptModal, setShowScriptModal] = useState(false);
 	const [ttsLoading, setTtsLoading] = useState(false);
 	const [ttsCacheMap, setTtsCacheMap] = useState<Record<string, string>>({});
+	const [serverCachedMap, setServerCachedMap] = useState<Record<string, boolean>>({});
 	const [activeAudioUrl, setActiveAudioUrl] = useState<string | null>(null);
 	const [wasCachedFree, setWasCachedFree] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -143,7 +144,33 @@ export function SingleIdeaCard({
 
 	const speedKey = tuning.modelId === 'eleven_v3' ? 'client-rate' : tuning.speed.toFixed(2);
 	const localCacheKey = `${selectedVoiceId || 'default'}|${tuning.modelId}|${tuning.stability}|${tuning.style}|${speedKey}|${customScript.trim()}`;
-	const currentComboCached = Boolean(ttsCacheMap[localCacheKey]);
+	const currentComboCached = Boolean(ttsCacheMap[localCacheKey] || serverCachedMap[localCacheKey]);
+
+	useEffect(() => {
+		const targetText = customScript.trim() || defaultScript;
+		if (!targetText) return;
+		if (ttsCacheMap[localCacheKey] || serverCachedMap[localCacheKey] !== undefined) return;
+
+		let cancelled = false;
+		fetch('/api/tts/check', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				voiceId: selectedVoiceId || undefined,
+				text: targetText,
+				tuning,
+			}),
+		})
+			.then((r) => (r.ok ? (r.json() as Promise<{ cached?: boolean }>) : null))
+			.then((data) => {
+				if (cancelled || !data) return;
+				setServerCachedMap((prev) => ({ ...prev, [localCacheKey]: Boolean(data.cached) }));
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	}, [localCacheKey, selectedVoiceId, tuning, customScript, defaultScript, ttsCacheMap, serverCachedMap]);
 
 	function applyAudioTuningRate(el: HTMLAudioElement | null) {
 		if (!el) return;

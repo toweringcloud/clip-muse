@@ -1,5 +1,14 @@
-import { Loader2, Play, RotateCcw, SlidersHorizontal, Square, Volume2, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import {
+	ChevronDown,
+	Loader2,
+	Play,
+	RotateCcw,
+	SlidersHorizontal,
+	Square,
+	Volume2,
+	X,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
 	DEFAULT_VOICE_TUNING,
@@ -66,10 +75,9 @@ export function VoiceSelectorBar({
 	const [playingMode, setPlayingMode] = useState<'original' | 'tuned' | null>(null);
 	const [loadingPreview, setLoadingPreview] = useState(false);
 	const [previewCache, setPreviewCache] = useState<Record<string, string>>({});
+	const [serverCachedMap, setServerCachedMap] = useState<Record<string, boolean>>({});
 	const [showTuningModal, setShowTuningModal] = useState(false);
 	const audioRef = useRef<HTMLAudioElement | null>(null);
-
-	if (voices.length === 0) return null;
 
 	const compareAlphanumeric = (a: VoiceOptionItem, b: VoiceOptionItem) =>
 		a.name.localeCompare(b.name, ['ko', 'en'], { numeric: true, sensitivity: 'base' });
@@ -83,8 +91,39 @@ export function VoiceSelectorBar({
 	const livelinessPct = Math.round((1 - tuning.stability) * 100);
 
 	const previewSpeedKey = tuning.modelId === 'eleven_v3' ? 'client-rate' : tuning.speed.toFixed(2);
-	const previewCacheKey = `${currentVoice.voiceId}|${tuning.modelId}|${tuning.stability.toFixed(2)}|${tuning.style.toFixed(2)}|${previewSpeedKey}`;
-	const isPreviewCached = Boolean(previewCache[previewCacheKey]);
+	const previewCacheKey = currentVoice
+		? `${currentVoice.voiceId}|${tuning.modelId}|${tuning.stability.toFixed(2)}|${tuning.style.toFixed(2)}|${previewSpeedKey}`
+		: '';
+	const isPreviewCached = Boolean(
+		previewCacheKey && (previewCache[previewCacheKey] || serverCachedMap[previewCacheKey]),
+	);
+
+	useEffect(() => {
+		if (!currentVoice || !previewCacheKey) return;
+		if (previewCache[previewCacheKey] || serverCachedMap[previewCacheKey] !== undefined) return;
+		let cancelled = false;
+		const sampleKo = `안녕! 나는 오늘 촬영을 도와줄 ${currentVoice.name} 선생님이야! 카메라를 천천히 움직여서 멋지게 찍어볼까?`;
+		fetch('/api/tts/check', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				voiceId: currentVoice.voiceId,
+				text: sampleKo,
+				tuning,
+			}),
+		})
+			.then((r) => (r.ok ? (r.json() as Promise<{ cached?: boolean }>) : null))
+			.then((data) => {
+				if (cancelled || !data) return;
+				setServerCachedMap((prev) => ({ ...prev, [previewCacheKey]: Boolean(data.cached) }));
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	}, [currentVoice, previewCacheKey, previewCache, serverCachedMap, tuning]);
+
+	if (voices.length === 0 || !currentVoice) return null;
 
 	function stopPreviewAudio() {
 		if (audioRef.current) {
@@ -196,33 +235,36 @@ export function VoiceSelectorBar({
 						누가 읽어줄까요?
 					</span>
 
-					<select
-						value={selectedVoiceId}
-						onChange={(e) => {
-							stopPreviewAudio();
-							onChangeVoiceId(e.target.value);
-						}}
-						className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-100 focus:border-sky-400 focus:outline-none"
-					>
-						{femaleVoices.length > 0 && (
-							<optgroup label="✨ 여자 캐릭터">
-								{femaleVoices.map((v) => (
-									<option key={v.voiceId} value={v.voiceId}>
-										{v.name} · {v.badgeKo}
-									</option>
-								))}
-							</optgroup>
-						)}
-						{maleVoices.length > 0 && (
-							<optgroup label="🚀 남자 캐릭터">
-								{maleVoices.map((v) => (
-									<option key={v.voiceId} value={v.voiceId}>
-										{v.name} · {v.badgeKo}
-									</option>
-								))}
-							</optgroup>
-						)}
-					</select>
+					<div className="relative inline-flex items-center">
+						<select
+							value={selectedVoiceId}
+							onChange={(e) => {
+								stopPreviewAudio();
+								onChangeVoiceId(e.target.value);
+							}}
+							className="appearance-none rounded-xl border border-slate-700 bg-slate-950 py-1.5 pr-9 pl-3 text-xs font-semibold text-slate-100 focus:border-sky-400 focus:outline-none"
+						>
+							{femaleVoices.length > 0 && (
+								<optgroup label="✨ 여자 캐릭터">
+									{femaleVoices.map((v) => (
+										<option key={v.voiceId} value={v.voiceId}>
+											{v.name} · {v.badgeKo}
+										</option>
+									))}
+								</optgroup>
+							)}
+							{maleVoices.length > 0 && (
+								<optgroup label="🚀 남자 캐릭터">
+									{maleVoices.map((v) => (
+										<option key={v.voiceId} value={v.voiceId}>
+											{v.name} · {v.badgeKo}
+										</option>
+									))}
+								</optgroup>
+							)}
+						</select>
+						<ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-slate-400" />
+					</div>
 
 					{/* 1) Original built-in free voice greeting button (restored!) */}
 					{currentVoice?.previewUrl && (
