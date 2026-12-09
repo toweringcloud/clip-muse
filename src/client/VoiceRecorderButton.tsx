@@ -180,7 +180,7 @@ export function VoiceRecorderButton({
 			<button
 				type="button"
 				disabled
-				className="inline-flex items-center gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/20 px-4 py-3 text-sm font-semibold text-amber-200"
+				className="inline-flex items-center gap-1.5 rounded-2xl border border-amber-400/40 bg-amber-500/20 px-3.5 py-3 text-xs font-bold text-amber-200"
 			>
 				<Loader2 className="h-4 w-4 animate-spin" />
 				목소리 적는 중…
@@ -193,7 +193,7 @@ export function VoiceRecorderButton({
 			<button
 				type="button"
 				onClick={stopRecordingNow}
-				className="relative inline-flex items-center gap-2 overflow-hidden rounded-2xl border border-rose-400/60 bg-rose-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-rose-950/50 transition hover:bg-rose-500"
+				className="relative inline-flex items-center gap-1.5 overflow-hidden rounded-2xl border border-rose-400/60 bg-rose-600 px-3.5 py-3 text-xs font-bold text-white shadow-lg shadow-rose-950/50 transition hover:bg-rose-500"
 			>
 				<span
 					className="absolute inset-y-0 left-0 bg-rose-900/50 transition-all duration-100"
@@ -213,7 +213,7 @@ export function VoiceRecorderButton({
 			disabled={disabled}
 			onClick={startRecording}
 			title="눌러서 목소리로 말하기 (말이 끝나고 2초 쉬면 자동으로 보내져요!)"
-			className="inline-flex items-center gap-2 rounded-2xl border border-pink-400/40 bg-pink-500/20 px-4 py-3 text-sm font-bold text-pink-200 transition hover:border-pink-400 hover:bg-pink-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+			className="inline-flex items-center gap-1.5 rounded-2xl border border-pink-400/40 bg-pink-500/20 px-3.5 py-3 text-xs font-bold text-pink-200 transition hover:border-pink-400 hover:bg-pink-500/30 disabled:cursor-not-allowed disabled:opacity-50"
 		>
 			<Mic className="h-4 w-4 text-pink-300" />
 			<span>말로 하기</span>

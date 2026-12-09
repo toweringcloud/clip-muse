@@ -691,18 +691,25 @@ export function App() {
 							)}
 
 							{(agent.messages.length > 0 || stagedIdea) && (
-								<div className="mb-2.5 flex flex-wrap gap-1.5">
-									{QUICK_PROMPTS[activeAgentName].map((item) => (
-										<button
-											key={item.label}
-											type="button"
-											disabled={isBusy}
-											onClick={() => agent.sendMessage(item.prompt)}
-											className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5 text-[11px] font-medium text-slate-300 transition hover:border-indigo-500/50 hover:text-white disabled:opacity-50"
-										>
-											{item.label}
-										</button>
-									))}
+								<div className="mb-4 text-center">
+									{tab === 'clip-muse' && (
+										<p className="text-[11px] font-semibold text-slate-400">
+											아직 사진이 없나요? 아래 버튼이나 마이크·글자로 먼저 물어봐도 좋아요!
+										</p>
+									)}
+									<div className="mt-2.5 flex flex-wrap justify-center gap-2">
+										{QUICK_PROMPTS[activeAgentName].map((item) => (
+											<button
+												key={item.label}
+												type="button"
+												disabled={isBusy}
+												onClick={() => agent.sendMessage(item.prompt)}
+												className="rounded-2xl border border-slate-800 bg-slate-900/75 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 hover:bg-slate-800 disabled:opacity-50"
+											>
+												{item.label}
+											</button>
+										))}
+									</div>
 								</div>
 							)}
 
