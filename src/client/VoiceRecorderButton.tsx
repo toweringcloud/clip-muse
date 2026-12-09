@@ -216,7 +216,7 @@ export function VoiceRecorderButton({
 			className="inline-flex items-center gap-1.5 rounded-2xl border border-pink-400/40 bg-pink-500/20 px-3.5 py-3 text-xs font-bold text-pink-200 transition hover:border-pink-400 hover:bg-pink-500/30 disabled:cursor-not-allowed disabled:opacity-50"
 		>
 			<Mic className="h-4 w-4 text-pink-300" />
-			<span>말로 하기</span>
+			<span className="hidden sm:inline">말로 하기</span>
 		</button>
 	);
 }

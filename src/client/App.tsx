@@ -685,13 +685,13 @@ export function App() {
 						</div>
 
 						{/* Voice & Text Input Bar */}
-						<div className="mt-6 border-t border-slate-800/80 pt-4">
+						<div className="mt-6 border-t border-slate-800/80 pt-5">
 							{voiceNotice && (
 								<p className="mb-2 text-xs font-medium text-pink-300">{voiceNotice}</p>
 							)}
 
 							{(agent.messages.length > 0 || stagedIdea) && (
-								<div className="mb-4 text-center">
+								<div className="mb-6 text-center">
 									{tab === 'clip-muse' && (
 										<p className="text-[11px] font-semibold text-slate-400">
 											아직 사진이 없나요? 아래 버튼이나 마이크·글자로 먼저 물어봐도 좋아요!
@@ -713,7 +713,7 @@ export function App() {
 								</div>
 							)}
 
-							<form onSubmit={handleSubmit} className="flex flex-wrap gap-2 sm:flex-nowrap">
+							<form onSubmit={handleSubmit} className="flex items-center gap-2">
 								<VoiceRecorderButton
 									disabled={isBusy || inlineUploading}
 									onTranscriptReady={handleVoiceTranscript}
@@ -735,14 +735,14 @@ export function App() {
 											disabled={isBusy || inlineUploading}
 											onClick={() => inlinePhotoInputRef.current?.click()}
 											title="소품 사진 1~3장 올리기 (자동 1MB 이하 압축)"
-											className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-700 bg-slate-900 px-3.5 py-3 text-xs font-bold text-indigo-200 transition hover:border-indigo-400 hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+											className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl border border-slate-700 bg-slate-900 px-3.5 py-3 text-xs font-bold text-indigo-200 transition hover:border-indigo-400 hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
 										>
 											{inlineUploading ? (
 												<Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
 											) : (
 												<ImagePlus className="h-4 w-4 text-indigo-400" />
 											)}
-											<span>소품 사진</span>
+											<span className="hidden sm:inline">소품 사진</span>
 										</button>
 									</>
 								)}
@@ -752,16 +752,17 @@ export function App() {
 									value={input}
 									onChange={(e) => setInput(e.target.value)}
 									placeholder="만든 소품이나 듣고 싶은 효과음을 적어보세요! (예: 클레이 구름, 사각사각 종이 소리)"
-									className="min-w-[200px] flex-1 rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+									className="min-w-0 flex-1 rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
 								/>
 
 								<button
 									type="submit"
 									disabled={!input.trim() || isBusy || inlineUploading}
-									className="inline-flex items-center gap-1.5 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+									title="보내기"
+									className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 sm:px-5"
 								>
 									<Send className="h-4 w-4" />
-									보내기
+									<span className="hidden sm:inline">보내기</span>
 								</button>
 							</form>
 						</div>
