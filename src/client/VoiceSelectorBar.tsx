@@ -288,20 +288,7 @@ export function VoiceSelectorBar({
 						</button>
 					)}
 
-					{/* 2) Voice Tuning Modal Trigger */}
-					<button
-						type="button"
-						onClick={() => {
-							playTuningOpenChime();
-							setShowTuningModal(true);
-						}}
-						className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-indigo-500/15 px-2.5 py-1.5 text-[11px] font-bold text-indigo-200 transition hover:bg-indigo-500/25"
-					>
-						<SlidersHorizontal className="h-3.5 w-3.5 text-indigo-300" />
-						말투 튜닝 ({activePresetBadge})
-					</button>
-
-					{/* 3) Live Tuned Korean Voice Preview Button */}
+					{/* 2) Live Tuned Korean Voice Preview Button */}
 					<button
 						type="button"
 						onClick={handleToggleTunedPreview}
@@ -325,6 +312,19 @@ export function VoiceSelectorBar({
 								{isPreviewCached ? '튜닝 말투 듣기 (무료)' : '튜닝 말투 듣기'}
 							</>
 						)}
+					</button>
+
+					{/* 3) Voice Tuning Modal Trigger */}
+					<button
+						type="button"
+						onClick={() => {
+							playTuningOpenChime();
+							setShowTuningModal(true);
+						}}
+						className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-indigo-500/15 px-2.5 py-1.5 text-[11px] font-bold text-indigo-200 transition hover:bg-indigo-500/25"
+					>
+						<SlidersHorizontal className="h-3.5 w-3.5 text-indigo-300" />
+						말투 튜닝 ({activePresetBadge})
 					</button>
 				</div>
 

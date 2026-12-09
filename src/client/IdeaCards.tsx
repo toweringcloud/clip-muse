@@ -293,17 +293,13 @@ export function SingleIdeaCard({
 
 	return (
 		<div className={`rounded-2xl border p-4 shadow-md ${cardBorderStyle}`}>
-			<div className="flex flex-wrap items-start justify-between gap-2">
-				<div>
-					<span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${badgeStyle}`}>
-						{badgeText}
-					</span>
-					<h4 className="mt-1 text-base font-bold text-white">{idea.title}</h4>
-					<p className="mt-0.5 text-xs text-slate-300">{idea.summary}</p>
-				</div>
+			<div className="flex items-center justify-between gap-2">
+				<span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${badgeStyle}`}>
+					{badgeText}
+				</span>
 
 				{/* Top-right Actions by Mode */}
-				<div className="flex items-center gap-1.5">
+				<div className="flex shrink-0 items-center gap-1.5">
 					{mode === 'chat' && (
 						<button
 							type="button"
@@ -368,6 +364,9 @@ export function SingleIdeaCard({
 					)}
 				</div>
 			</div>
+
+			<h4 className="mt-1.5 text-base font-bold text-white">{idea.title}</h4>
+			<p className="mt-0.5 text-xs text-slate-300">{idea.summary}</p>
 
 			{/* 3-Cut Visual Storyboard Strip + Prop Photo Thumbnails */}
 			{((idea.storyboardFrames && idea.storyboardFrames.length > 0) ||
