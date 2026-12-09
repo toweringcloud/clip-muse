@@ -27,7 +27,13 @@ import {
 	type SavedSoundItem,
 	TreasureBoxPanel,
 } from './TreasureBoxPanel.tsx';
-import { playClearHistoryChime, playRecallToStageChime } from './ui-chime.ts';
+import {
+	playClearHistoryChime,
+	playDirectorTabChime,
+	playHelloTabChime,
+	playRecallToStageChime,
+	playTreasureTabChime,
+} from './ui-chime.ts';
 import { VoiceRecorderButton } from './VoiceRecorderButton.tsx';
 import { VoiceSelectorBar } from './VoiceSelectorBar.tsx';
 
@@ -417,7 +423,10 @@ export function App() {
 						<div className="inline-flex rounded-2xl border border-slate-800 bg-slate-950 p-1">
 							<button
 								type="button"
-								onClick={() => setTab('clip-muse')}
+								onClick={() => {
+									playDirectorTabChime();
+									setTab('clip-muse');
+								}}
 								className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
 									tab === 'clip-muse'
 										? 'bg-indigo-600 text-white shadow'
@@ -431,6 +440,7 @@ export function App() {
 							<button
 								type="button"
 								onClick={() => {
+									playTreasureTabChime();
 									setTab('treasure');
 									refreshTreasureBox();
 								}}
@@ -450,7 +460,10 @@ export function App() {
 
 							<button
 								type="button"
-								onClick={() => setTab('hello')}
+								onClick={() => {
+									playHelloTabChime();
+									setTab('hello');
+								}}
 								className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
 									tab === 'hello'
 										? 'bg-indigo-600 text-white shadow'

@@ -104,3 +104,39 @@ export function playClearHistoryChime() {
 		playBellTone(ctx, freq, idx * 0.048, 0.22, 0.095, 'sine');
 	});
 }
+
+/** Upbeat studio clapperboard chime for "클립뮤즈 감독님" tab (`C5 -> G5`) */
+export function playDirectorTabChime() {
+	const ctx = getAudioContext();
+	if (!ctx) return;
+	playBellTone(ctx, 523.25, 0, 0.16, 0.09, 'triangle');
+	playBellTone(ctx, 783.99, 0.055, 0.22, 0.1, 'sine');
+}
+
+/** Warm treasure-box opening chime for "내 보물함" tab (`E5 -> G#5 -> B5`) */
+export function playTreasureTabChime() {
+	const ctx = getAudioContext();
+	if (!ctx) return;
+	const notes = [659.25, 830.61, 987.77];
+	notes.forEach((freq, idx) => {
+		playBellTone(ctx, freq, idx * 0.05, 0.22, 0.09, 'triangle');
+	});
+}
+
+/** Friendly waving chime for "인사하기" tab (`G5 -> B5`) */
+export function playHelloTabChime() {
+	const ctx = getAudioContext();
+	if (!ctx) return;
+	playBellTone(ctx, 783.99, 0, 0.15, 0.085, 'sine');
+	playBellTone(ctx, 987.77, 0.055, 0.2, 0.095, 'sine');
+}
+
+/** Playful dial-up chime when opening "말투 튜닝" modal (`D5 -> F#5 -> A5`) */
+export function playTuningOpenChime() {
+	const ctx = getAudioContext();
+	if (!ctx) return;
+	const notes = [587.33, 739.99, 880.0];
+	notes.forEach((freq, idx) => {
+		playBellTone(ctx, freq, idx * 0.045, 0.18, 0.085, 'sine');
+	});
+}

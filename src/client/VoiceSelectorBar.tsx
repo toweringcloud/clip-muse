@@ -6,7 +6,7 @@ import {
 	type VoiceOptionItem,
 	type VoiceTuningSettings,
 } from '../shared/types.ts';
-import { playFoldAwayChime } from './ui-chime.ts';
+import { playFoldAwayChime, playTuningOpenChime } from './ui-chime.ts';
 
 const PRESETS: Record<
 	'natural' | 'lively' | 'calm',
@@ -249,7 +249,10 @@ export function VoiceSelectorBar({
 					{/* 2) Voice Tuning Modal Trigger */}
 					<button
 						type="button"
-						onClick={() => setShowTuningModal(true)}
+						onClick={() => {
+							playTuningOpenChime();
+							setShowTuningModal(true);
+						}}
 						className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-indigo-500/15 px-2.5 py-1.5 text-[11px] font-bold text-indigo-200 transition hover:bg-indigo-500/25"
 					>
 						<SlidersHorizontal className="h-3.5 w-3.5 text-indigo-300" />
